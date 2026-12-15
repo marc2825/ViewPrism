@@ -138,7 +138,12 @@ def run():
                                              results=[dict(test='package_lifecycle', status='fail',
                                                            traceback=traceback.format_exc())]), indent=2),
                             encoding='utf-8')
-    bpy.ops.wm.quit_blender()
+    # Loading a file in a timer leaves the context without a window, and quitting without one crashes
+    # Blender 5.1 and older.
+    window = bpy.context.window
+    print('context window before quitting:', window, flush=True)
+    with bpy.context.temp_override(window=window or bpy.context.window_manager.windows[0]):
+        bpy.ops.wm.quit_blender()
 
 
 bpy.app.timers.register(run, first_interval=1.0, persistent=True)      # survives loading files
