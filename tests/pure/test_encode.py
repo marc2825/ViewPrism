@@ -111,7 +111,7 @@ class Others(unittest.TestCase):
         ids = np.array([[0, 1], [65535, 300]], np.uint32)
         enc = E.encode_id_u16(ids)
         self.assertEqual(enc.dtype, np.uint16)
-        np.testing.assert_array_equal(E.decode_id_u16(enc), ids)
+        np.testing.assert_array_equal(enc, ids)                         # pixel value == id
         with self.assertRaises(E.IdOverflowError):
             E.encode_id_u16(np.array([65536], np.uint32))
 

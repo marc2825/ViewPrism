@@ -9,6 +9,8 @@ from unittest import mock
 import numpy as np
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..')))
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', 'tools')))
+from image_decoders import decode_exr, decode_png  # noqa: E402
 from viewprism import encode as E  # noqa: E402
 from viewprism import exr, png, resources  # noqa: E402
 
@@ -43,6 +45,26 @@ class Guard(unittest.TestCase):
     def test_unknown_memory_does_not_block(self):
         est = resources.check(16384, 2048, memory=dict(physical=None, commit=None))
         self.assertIsNone(est['warning'])
+
+    def test_geometry_guard(self):
+        step, per_corner = resources.GeometryGuard.STEP, resources.GEOMETRY_BYTES_PER_CORNER
+        asked = []
+
+        def memory(commit):
+            def answer():
+                asked.append(commit)
+                return dict(physical=None, commit=commit)
+            return answer
+        with mock.patch.object(resources, 'available_memory', memory(10 * step)):
+            guard = resources.GeometryGuard()
+            for _ in range(1000):                                  # many small meshes: the sum counts
+                guard.add(step // per_corner // 100)
+            self.assertTrue(5 <= len(asked) <= 10, len(asked))     # and the system is asked rarely
+            with self.assertRaises(resources.ResourceError) as cm:
+                guard.add(6 * step // per_corner)                  # one huge mesh
+            self.assertIn('hide objects', str(cm.exception))
+        with mock.patch.object(resources, 'available_memory', memory(None)):
+            resources.GeometryGuard().add(10 ** 12)                # unknown memory does not block
 
     def test_available_memory_on_this_system(self):
         mem = resources.available_memory()
@@ -89,12 +111,12 @@ class ChunkedEncoders(unittest.TestCase):
                 hi = np.iinfo(dtype).max
                 a = rng.integers(0, hi + 1, size=(53, 31, c), dtype=np.int64).astype(dtype)
                 a[20:] = a[19]                                   # repeated rows exercise the Up filter
-                np.testing.assert_array_equal(png.decode(png.encode(a))[0], a)
+                np.testing.assert_array_equal(decode_png(png.encode(a))[0], a)
 
     def test_exr_blocks_roundtrip_odd_height(self):
         z = rng.normal(size=(37, 19)).astype(np.float32)
         ids = rng.integers(0, 1000, size=(37, 19)).astype(np.uint32)
-        out, _ = exr.decode(exr.encode({'Z': z, 'id': ids}, 'ZIP'))
+        out, _ = decode_exr(exr.encode({'Z': z, 'id': ids}, 'ZIP'))
         np.testing.assert_array_equal(out['Z'], z)
         np.testing.assert_array_equal(out['id'], ids)
 

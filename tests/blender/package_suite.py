@@ -53,6 +53,40 @@ def export_once(out):
     return sorted(os.listdir(out))
 
 
+def check_saved_defaults(out):
+    """Saved defaults apply from the start, before any panel was drawn, and again after opening a file
+    with Load UI and after File > New, which reset the window manager. Without Load UI the current
+    settings are kept."""
+    def settings():
+        return bpy.context.window_manager.viewprism
+    bpy.ops.preferences.addon_disable(module=MODULE)
+    bpy.ops.preferences.addon_enable(module=MODULE)
+    defaults = bpy.context.preferences.addons[MODULE].preferences.defaults
+    defaults.base_name, defaults.output_dir, defaults.use_mask = 'fromdefaults', out + os.sep, True
+    bpy.context.window_manager.viewprism.base_name = 'unsaved'
+    blend = os.path.join(tempfile.mkdtemp(prefix='viewprism-blend-'), 'a.blend')
+    bpy.ops.wm.save_as_mainfile(filepath=blend)
+    bpy.ops.wm.open_mainfile(filepath=blend, load_ui=True)
+    check(settings().base_name == 'fromdefaults' and settings().use_mask, f'open file: {settings().base_name!r}')
+    with bpy.context.temp_override(**view3d()):                       # like View > Export Passes
+        check(bpy.ops.viewprism.export() == {'FINISHED'}, 'export with the saved defaults failed')
+    files = sorted(os.listdir(out))
+    check(files and all(f.startswith('fromdefaults_0001_') for f in files), f'defaults not used: {files}')
+    settings().base_name = 'session'
+    bpy.ops.wm.open_mainfile(filepath=blend, load_ui=False)
+    check(settings().base_name == 'session', f'open file without UI: {settings().base_name!r}')
+    bpy.ops.wm.read_homefile(app_template='')
+    check(settings().base_name == 'fromdefaults', f'new file: {settings().base_name!r}')
+    with open(blend, 'rb') as fh:
+        check(b'fromdefaults' not in fh.read(), 'settings were written into the .blend file')
+    defaults = bpy.context.preferences.addons[MODULE].preferences.defaults
+    defaults.property_unset('base_name')
+    bpy.ops.preferences.addon_disable(module=MODULE)
+    bpy.ops.preferences.addon_enable(module=MODULE)
+    check(settings().base_name == 'viewprism', f'enabled again: {settings().base_name!r}')
+    return 'saved defaults used without the panel, after opening a file and after File > New'
+
+
 def steps():
     log = []
     user = bpy.utils.resource_path('USER')
@@ -82,6 +116,7 @@ def steps():
     out2 = tempfile.mkdtemp(prefix='viewprism-pkg-')
     export_once(out2)
     log.append('re-enabled and exported again')
+    log.append(check_saved_defaults(tempfile.mkdtemp(prefix='viewprism-pkg-')))
     repo_index = next(i for i, r in enumerate(bpy.context.preferences.extensions.repos) if r.module == 'user_default')
     ret = bpy.ops.extensions.package_uninstall(repo_index=repo_index, pkg_id='viewprism')
     check(ret == {'FINISHED'}, f'uninstall returned {ret}')
@@ -106,4 +141,4 @@ def run():
     bpy.ops.wm.quit_blender()
 
 
-bpy.app.timers.register(run, first_interval=1.0)
+bpy.app.timers.register(run, first_interval=1.0, persistent=True)      # survives loading files

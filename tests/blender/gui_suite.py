@@ -11,6 +11,7 @@ import ctypes
 import json
 import math
 import os
+import struct
 import sys
 import tempfile
 import time
@@ -27,6 +28,7 @@ p.add_argument('--result', required=True, type=Path)
 p.add_argument('--only', default='')
 a = p.parse_args(sys.argv[sys.argv.index('--') + 1:])
 sys.path.insert(0, a.repo)
+sys.path.insert(0, os.path.join(a.repo, 'tools'))
 
 W, H = 200, 150
 
@@ -334,6 +336,49 @@ def t_instances(ctx, vp):
     return f"collection + GN instances; ids {out}"
 
 
+def t_large_scene_savings(ctx, vp):
+    """What keeps large scenes fast must not change the image: objects with the same final mesh share one
+    upload, objects with their own modifiers do not, and objects outside the image are not drawn."""
+    from viewprism import gpu_draw
+    clear_scene()
+    first = plane('Plain', (-2, 1, -6), (.4, .4))
+
+    def linked(name, loc):
+        ob = bpy.data.objects.new(name, first.data)
+        ob.location = loc
+        ctx.scene.collection.objects.link(ob)
+        return ob
+    linked('Linked', (0, 1, -6))
+    array = linked('Array', (-2, -1, -6)).modifiers.new('Array', 'ARRAY')
+    array.use_relative_offset, array.use_constant_offset = False, True
+    array.count, array.constant_offset_displace = 2, (2, 0, 0)
+    projm = persp(math.radians(70), W / H, .1, 100)
+    half_w = 6 / projm[0][0]                                  # half the width of the view at that depth
+    linked('Edge', (half_w + .2, 0, -6))                      # its centre is outside the image, a part is inside
+    linked('Outside', (half_w + 5, 0, -6))
+    linked('Behind', (0, 0, 6))
+    ctx.view_layer.update()
+    real, drawn = gpu_draw.render, []
+
+    def recording_render(w, h, projection, items, *args, **kw):
+        drawn[:] = [it.key for it in items]
+        return real(w, h, projection, items, *args, **kw)
+    gpu_draw.render = recording_render
+    try:
+        res = vp.capture.capture(ctx, req(np.eye(4), projm))
+    finally:
+        gpu_draw.render = real
+    for pt, name in (((-2, 1, -6), 'Plain'), ((0, 1, -6), 'Linked'), ((-2, -1, -6), 'Array'), ((0, -1, -6), 'Array')):
+        r, c = pix(projm, pt, W, H)
+        check(name_at(res, r, c) == name, f'{name} expected at {pt}, got {name_at(res, r, c)}')
+    check(name_at(res, H // 2, W - 1) == 'Edge', 'an object crossing the image edge is missing')
+    check(res['stats']['unique_meshes'] == 2, f"plain and array mesh expected: {res['stats']}")
+    check(sorted(drawn) == ['Array', 'Edge', 'Linked', 'Plain'], f'drawn: {drawn}')
+    check(set(res['id_map'].values()) == {'Array', 'Behind', 'Edge', 'Linked', 'Outside', 'Plain'},
+          f"objects outside the image keep their IDs: {res['id_map']}")
+    return 'one upload for 5 linked duplicates, 4 of 6 objects drawn, all IDs kept'
+
+
 def t_viewport_matrices(ctx, vp):
     clear_scene()
     plane('Target', (0.7, -0.4, 0.0), (.6, .4))
@@ -420,9 +465,32 @@ def t_camera_view(ctx, vp):
         hit_cam = mw.inverted() @ (origin + d_world * t)
         exp = -hit_cam.z
         check(abs(res['depth'][r_, c_] - exp) < 1e-4 * exp, f"camera depth {res['depth'][r_, c_]} vs ray {exp}")
+    # With a percentage scale the passes have exactly the size of the image Blender renders.
+    r = ctx.scene.render
+    saved = (r.engine, r.filepath, r.image_settings.file_format)
+    sizes = []
+    try:
+        r.engine = 'BLENDER_WORKBENCH'
+        for x, y, percent in ((320, 180, 33), (321, 181, 50), (1000, 333, 67), (127, 63, 75)):
+            r.resolution_x, r.resolution_y, r.resolution_percentage = x, y, percent
+            r.filepath = os.path.join(tempfile.mkdtemp(prefix='viewprism-render-'), 'r.png')
+            r.image_settings.file_format = 'PNG'
+            bpy.ops.render.render(write_still=True)
+            with open(r.filepath, 'rb') as fh:
+                rendered = struct.unpack('>II', fh.read(24)[16:24])          # PNG header
+            with ctx.temp_override(**override(window, area, region)):
+                view = vp.viewport.resolve(bpy.context)
+                request, _ = vp.viewport.build_request(view, ctx.scene, bpy.context.evaluated_depsgraph_get(),
+                                                       settings, ['mask'])
+            check((request['width'], request['height']) == rendered,
+                  f"{x}x{y} at {percent} %: {request['width']}x{request['height']}, Blender renders {rendered}")
+            sizes.append('x'.join(map(str, rendered)))
+    finally:
+        r.engine, r.filepath, r.image_settings.file_format = saved
+        r.resolution_percentage = 100
     region.data.view_perspective = 'PERSP'
     region.data.update()
-    return 'camera frame matches world_to_camera_view (with lens shift)'
+    return f'camera frame matches world_to_camera_view (with lens shift); same sizes as renders {sizes}'
 
 
 def t_repeat_and_leak(ctx, vp):
@@ -601,7 +669,7 @@ def t_edit_mode(ctx, vp):
 
 
 def t_operator_export(ctx, vp):
-    from viewprism import exr, png
+    from image_decoders import decode_exr, decode_png
     clear_scene()
     plane('OpNear', (-0.4, 0.2, -0.5), (.5, .4))
     plane('OpFar', (0.3, -0.2, -2.5), (1.2, .9))
@@ -628,9 +696,9 @@ def t_operator_export(ctx, vp):
                                                ['depth', 'normal', 'object_id', 'mask'])
         ref = vp.capture.capture(bpy.context, request)
     rd = lambda n: open(os.path.join(out, 'gui_0001_' + n), 'rb').read()
-    z = exr.decode(rd('depth.exr'))[0]['Z']
+    z = decode_exr(rd('depth.exr'))[0]['Z']
     check(np.array_equal(z, ref['depth'], equal_nan=True), 'EXR depth != capture')
-    ids = png.decode(rd('id.png'))[0][..., 0]
+    ids = decode_png(rd('id.png'))[0][..., 0]
     check(np.array_equal(ids, ref['object_id']), 'ID PNG != capture')
     meta = json.loads(rd('meta.json'))
     check(meta['resolution'] == [request['width'], request['height']], 'meta resolution')
@@ -650,7 +718,7 @@ def t_operator_export(ctx, vp):
     check(np.array_equal(mpx, ref['mask']), 'Blender-read mask differs (orientation?)')
     dpx, ddepth, dfloat = loaded['depth.png']
     check(dfloat, f'16-bit PNG should load into a float buffer (depth={ddepth})')
-    ours = png.decode(rd('depth.png'))[0][..., 0].astype(np.float64) / 65535
+    ours = decode_png(rd('depth.png'))[0][..., 0].astype(np.float64) / 65535
     check(np.allclose(dpx[..., 0], ours, atol=1 / 65535 + 1e-6), 'Blender-read 16-bit depth differs')
     npx, _, isf = loaded['normal.exr']
     check(isf and np.allclose(npx[..., :3][ref['mask']], ref['normal'][ref['mask']], atol=1e-6),
@@ -717,6 +785,7 @@ def t_preview_lifecycle(ctx, vp):
         check(bpy.ops.viewprism.preview() == {'FINISHED'}, 'preview failed')
     check(pv.state.active and pv.state.texture is not None, 'preview texture missing')
     check(pv._draw_handle is not None and bpy.app.timers.is_registered(pv._tick), 'handler/timer missing')
+    check(pv._on_depsgraph_update in bpy.app.handlers.depsgraph_update_post, 'depsgraph handler missing')
     for name in ('depth', 'normal', 'object_id', 'mask'):
         vp.props.settings(ctx).preview_pass = name        # re-encode without capture
         check(pv.state.texture is not None, f'texture for {name}')
@@ -724,6 +793,8 @@ def t_preview_lifecycle(ctx, vp):
     with ctx.temp_override(**override(window, area, region)):
         bpy.ops.viewprism.preview_hide()
     check(not pv.state.active and pv.state.texture is None and pv.state.raw is None, 'hide did not free')
+    check(pv._draw_handle is None and pv._on_depsgraph_update not in bpy.app.handlers.depsgraph_update_post,
+          'handlers must exist only while a preview is shown')
     # closing the source view releases the preview via the timer
     with ctx.temp_override(**override(window, area, region)):
         bpy.ops.screen.area_split(direction='VERTICAL', factor=0.5)
@@ -796,12 +867,23 @@ def t_preview_debounce(ctx, vp):
             tick()
         check(len(calls) == 1, f'expected one refresh after the edits stopped, got {len(calls)}')
         check(calls[0] - last_edit >= settle - 1e-9, f'refreshed {calls[0] - last_edit:.2f}s after the last edit')
+        check(s.preview_auto and not pv.state.error, 'Auto Refresh stopped in a fast scene')
+        real_limit, pv.AUTO_LIMIT = pv.AUTO_LIMIT, 0.0        # every capture counts as too slow
+        try:
+            pv._on_depsgraph_update(None, None)
+            for _ in range(int(settle / 0.1) + 4):
+                tick()
+        finally:
+            pv.AUTO_LIMIT = real_limit
+        check(not s.preview_auto and pv.state.error and len(calls) == 2,
+              f'a slow preview must turn Auto Refresh off: {s.preview_auto}, {pv.state.error!r}, {len(calls)}')
+        check(pv.state.active and not pv.state.stale, 'the last preview must stay visible')
     finally:
         pv.refresh, pv.time = real_refresh, real_time
         with ctx.temp_override(**override(window, area, region)):
             bpy.ops.viewprism.preview_hide()
         s.preview_auto = auto_before
-    return f'no capture during 2.5 s of navigation or edits; one refresh {settle:.2f} s after stillness'
+    return f'no capture during 2.5 s of navigation or edits; one refresh {settle:.2f} s after stillness; stops if slow'
 
 
 def _ui_region(area):
@@ -920,7 +1002,7 @@ def t_panel_states(ctx, vp):
     marks = {}
     steps = [
         ('defaults', lambda: setattr(s, 'base_name', 'pan')),
-        ('custom size, fixed depth range, grey background',
+        ('custom size, fixed depth range, gray background',
          lambda: [setattr(s, k, v) for k, v in (('resolution_mode', 'CUSTOM'), ('lock_aspect', False),
                                                 ('depth_range', 'FIXED'), ('depth_background', 'VALUE'))]),
         ('after a successful export', remember_stem),
@@ -1010,7 +1092,7 @@ def t_preview_thumbnails(ctx, vp):
         with ctx.temp_override(**override(window, area, region)):
             check(bpy.ops.viewprism.preview_show(pass_name='normal') == {'FINISHED'}, 'eye failed')
         check(pv.state.overlay and s.preview_pass == 'normal' and pv.state.texture is not None, 'overlay not shown')
-        check(set(pv.state.thumbs) == set(pv.PASSES), f'thumbnails {sorted(pv.state.thumbs)}')
+        check(set(pv.state.thumbs) == set(vp.capture.PASSES), f'thumbnails {sorted(pv.state.thumbs)}')
         small_h = pv.state.small['mask'].shape[0]
         check(small_h <= 2 * pv.THUMB_TEXTURE_HEIGHT, f'thumbnail source too large: {small_h}')
         with ctx.temp_override(**override(window, area, region)):
@@ -1202,6 +1284,15 @@ def t_resource_guard(ctx, vp):
     finally:
         resources.available_memory = real_avail
     check(os.listdir(out) == [], 'files written despite the memory guard')
+    real_step, resources.GeometryGuard.STEP = resources.GeometryGuard.STEP, 1      # ask for every mesh
+    resources.available_memory = lambda: dict(physical=None, commit=200)           # less than one plane needs
+    try:
+        vp.capture.capture(ctx, req(np.eye(4), persp(math.radians(60), W / H, .1, 100)), memory_checked=True)
+        raise AssertionError('a scene that does not fit into memory was not refused')
+    except vp.capture.ResourceLimitError as exc:
+        check('hide objects' in str(exc), f'unclear message: {exc}')
+    finally:
+        resources.available_memory, resources.GeometryGuard.STEP = real_avail, real_step
     real_targets = gpu_draw._get_targets
 
     def no_gpu_memory(w, h):
@@ -1235,8 +1326,12 @@ def t_resource_guard(ctx, vp):
 
 def t_reregister_clean(ctx, vp):
     import viewprism
-    n_dg = len(bpy.app.handlers.depsgraph_update_post)
-    n_lp = len(bpy.app.handlers.load_pre)
+
+    def ours():
+        """Handlers of the add-on, in any handler list of Blender."""
+        return [f'{name}: {fn.__name__}' for name in dir(bpy.app.handlers)
+                if isinstance(getattr(bpy.app.handlers, name), list)
+                for fn in getattr(bpy.app.handlers, name) if fn.__module__.startswith('viewprism')]
     # disable while a preview (auto refresh on) is showing
     clear_scene()
     plane('RR', (0, 0, 0), (1, 1))
@@ -1245,10 +1340,10 @@ def t_reregister_clean(ctx, vp):
     with ctx.temp_override(**override(window, area, region)):
         check(bpy.ops.viewprism.preview() == {'FINISHED'}, 'preview before unregister')
     check(vp.preview.state.active and vp.preview._draw_handle is not None, 'preview not active')
+    check(len(ours()) == 3, f'expected the load_pre, load_post and depsgraph handlers: {ours()}')
     viewprism.unregister()
     check(not hasattr(bpy.ops.viewprism, 'export') or not hasattr(bpy.types, 'VIEWPRISM_PT_main'), 'still registered')
-    check(len(bpy.app.handlers.depsgraph_update_post) == n_dg - 1 and len(bpy.app.handlers.load_pre) == n_lp - 1,
-          'handlers not removed')
+    check(not ours(), f'handlers not removed: {ours()}')
     check(vp.preview._draw_handle is None, f'draw handle left: {vp.preview._draw_handle}')
     check(not bpy.app.timers.is_registered(vp.preview._tick), 'timer left')
     check(vp.preview._tick() is None, 'tick must stop when inactive')
@@ -1257,7 +1352,22 @@ def t_reregister_clean(ctx, vp):
     check(not bpy.app.timers.is_registered(gpu_draw._idle_release), 'idle-release timer left')
     viewprism.register()
     check(hasattr(bpy.types, 'VIEWPRISM_PT_main'), 're-register failed')
-    return 'unregister removes handlers, draw callbacks, timers; re-register works'
+    # one module failing to unregister must not leave the others registered
+    real = vp.operators.unregister
+
+    def fails():
+        real()
+        raise RuntimeError('expected by t_reregister_clean')
+    vp.operators.unregister = fails
+    try:
+        viewprism.unregister()
+    finally:
+        vp.operators.unregister = real
+    check(not hasattr(bpy.types, 'VIEWPRISM_PT_main') and not hasattr(ctx.window_manager, 'viewprism') and not ours(),
+          'a failing module kept others registered')
+    viewprism.register()
+    check(hasattr(bpy.types, 'VIEWPRISM_PT_main'), 're-register after a failure')
+    return 'unregister removes handlers, draw callbacks, timers (also if one module fails); re-register works'
 
 
 def t_deviation_warnings(ctx, vp):
@@ -1296,6 +1406,7 @@ def t_deviation_warnings(ctx, vp):
 
 
 TESTS = [t_registration, t_empty_scene, t_deviation_warnings, t_visibility, t_local_view, t_modifier_and_scale, t_instances,
+         t_large_scene_savings,
          t_viewport_matrices, t_camera_view, t_repeat_and_leak, t_fault_injection, t_sizes, t_multi_area,
          t_precision, t_edit_mode, t_operator_export, t_view_lost, t_preview_lifecycle, t_preview_debounce,
          t_preview_thumbnails, t_preview_stays_current, t_planned_files, t_panel_states,

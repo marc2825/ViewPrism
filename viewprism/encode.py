@@ -79,14 +79,13 @@ def normalize_depth(depth, mask, mode='AUTO', near=None, far=None, near_white=Tr
     if depth.shape != mask.shape:
         raise EncodeError('depth/mask shape mismatch')
     info = dict(_range) if _range is not None else depth_range(depth, mask, mode, near, far)
-    near_value, far_value = (1.0, 0.0) if near_white else (0.0, 1.0)
     bg = background_value(background, near_white)
     valid = mask & np.isfinite(depth)
     info['invalid_foreground'] = int((mask & ~np.isfinite(depth)).sum())
     if info['empty']:
         out = np.full(depth.shape, bg, dtype=dtype)
     elif info['flat']:
-        out = np.where(valid, near_value, bg).astype(dtype)
+        out = np.where(valid, background_value('NEAR', near_white), bg).astype(dtype)
     else:
         with np.errstate(invalid='ignore'):
             t = (depth - info['lo']) * (1.0 / (info['hi'] - info['lo']))   # 0 at lo (near), 1 at hi (far)
@@ -189,10 +188,6 @@ def encode_id_u16(ids):
     if ids.size and int(ids.min()) < 0:
         raise IdOverflowError('negative object id')
     return ids.astype(np.uint16)
-
-
-def decode_id_u16(values):
-    return np.asarray(values).astype(np.uint32)
 
 
 def id_colors(ids, mask=None):

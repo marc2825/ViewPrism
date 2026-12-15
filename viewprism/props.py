@@ -14,24 +14,12 @@ from .i18n_data import CONTEXT
 T = dict(translation_context=CONTEXT)
 
 
-def _path_options():
-    """'//' is resolved with bpy.path.abspath, so declare blend-relative support where the
-    option exists (Blender 5.x marks undeclared relative paths as invalid)."""
-    class _Probe(bpy.types.PropertyGroup):
-        pass
-    _Probe.__annotations__ = {'p': StringProperty(subtype='DIR_PATH', options={'PATH_SUPPORTS_BLEND_RELATIVE'})}
-    try:
-        bpy.utils.register_class(_Probe)
-    except (TypeError, ValueError, RuntimeError):
-        return set()
-    bpy.utils.unregister_class(_Probe)
-    return {'PATH_SUPPORTS_BLEND_RELATIVE'}
-
-
 PASS_ITEMS = [('depth', 'Depth', 'Distance from the camera plane'),
               ('normal', 'Normal', 'Surface direction as seen from the camera'),
               ('object_id', 'Object ID', 'One integer per object'),
               ('mask', 'Mask', 'Foreground (white) and background (black)')]
+PASS_LABELS = {identifier: name for identifier, name, _description in PASS_ITEMS}
+PASS_FLAGS = {'depth': 'use_depth', 'normal': 'use_normal', 'object_id': 'use_object_id', 'mask': 'use_mask'}
 PNG_BITS = [('NONE', 'Off', 'No PNG file for this pass'),
             ('PNG8', '8-bit', '256 levels; small files, enough for most image tools'),
             ('PNG16', '16-bit', '65,536 levels; smoother gradients, larger files')]
@@ -68,7 +56,7 @@ class ViewPrismSettings(bpy.types.PropertyGroup):
     resolution_mode: EnumProperty(
         name='Size', default='VIEW', **T,
         items=[('VIEW', 'View', 'The size of this viewport (or the render resolution in camera view), scaled'),
-               ('CUSTOM', 'Custom', 'An exact size in pixels; a different aspect ratio crops the view (centred)')])
+               ('CUSTOM', 'Custom', 'An exact size in pixels; a different aspect ratio crops the view (centered)')])
     scale: IntProperty(name='Scale', default=100, min=1, max=800, soft_max=400, subtype='PERCENTAGE', **T,
                        description='Scale applied to the view size')
     width: IntProperty(name='Width', default=1920, min=1, max=16384, **T, description='Output width in pixels')
@@ -81,20 +69,20 @@ class ViewPrismSettings(bpy.types.PropertyGroup):
 
     depth_range: EnumProperty(name='Range', default='AUTO', update=_redraw, **T,
                               items=[('AUTO', 'Auto', 'From the nearest to the farthest visible surface'),
-                                     ('FIXED', 'Fixed', 'Between two distances you enter')])
+                                     ('FIXED', 'Fixed', 'Between the Near and Far distances')])
     depth_near: FloatProperty(name='Near', default=0.0, unit='LENGTH', update=_redraw, **T,
-                              description='Distance shown with the near colour')
+                              description='Distance shown with the near color')
     depth_far: FloatProperty(name='Far', default=10.0, unit='LENGTH', update=_redraw, **T,
-                             description='Distance shown with the far colour')
+                             description='Distance shown with the far color')
     depth_near_white: BoolProperty(name='Near is White', default=True, update=_redraw, **T,
                                    description='Near surfaces are white (common for depth ControlNets); '
                                                'off: near is black. Applies to the PNG only')
     depth_background: EnumProperty(name='Background', default='FAR', update=_redraw, **T,
-                                   items=[('FAR', 'Far Colour', 'Empty areas get the far colour'),
-                                          ('NEAR', 'Near Colour', 'Empty areas get the near colour'),
-                                          ('VALUE', 'Grey Value', 'Empty areas get a grey value you choose')])
-    depth_background_value: FloatProperty(name='Grey Value', default=0.0, min=0.0, max=1.0, subtype='FACTOR',
-                                          update=_redraw, **T, description='Grey value of empty areas in the PNG')
+                                   items=[('FAR', 'Far Color', 'Empty areas get the far color'),
+                                          ('NEAR', 'Near Color', 'Empty areas get the near color'),
+                                          ('VALUE', 'Gray Value', 'Empty areas get the gray value below')])
+    depth_background_value: FloatProperty(name='Gray Value', default=0.0, min=0.0, max=1.0, subtype='FACTOR',
+                                          update=_redraw, **T, description='Gray value of empty areas in the PNG')
 
     normal_mode: EnumProperty(name='Shading', default='SHADED', update=_redraw, **T,
                               items=[('SHADED', 'As Shaded', 'Normals as displayed: smooth/flat shading, '
@@ -102,7 +90,7 @@ class ViewPrismSettings(bpy.types.PropertyGroup):
                                      ('FLAT', 'Flat', 'One normal per face')])
     normal_background: EnumProperty(name='Background', default='BLACK', update=_redraw, **T,
                                     items=[('BLACK', 'Black', 'RGB (0, 0, 0)'),
-                                           ('FLAT', 'Facing Viewer', 'RGB (0.5, 0.5, 1.0): the colour of a normal '
+                                           ('FLAT', 'Facing Viewer', 'RGB (0.5, 0.5, 1.0): the color of a normal '
                                                                      'pointing at the viewer')])
     normal_flip_x: BoolProperty(name='Flip X', default=False, update=_redraw, **T,
                                 description='Store -X in the normal PNG (some tools expect a mirrored X axis). '
@@ -140,7 +128,7 @@ class ViewPrismSettings(bpy.types.PropertyGroup):
                              description='Write <name>_meta.json (matrices, depth range, ID map, warnings)')
 
     output_dir: StringProperty(name='Folder', default='//viewprism/', subtype='DIR_PATH', **T,
-                               options=_path_options(),
+                               options={'PATH_SUPPORTS_BLEND_RELATIVE'},     # resolved with bpy.path.abspath
                                description='Output folder ("//" means: next to the saved .blend file)')
     base_name: StringProperty(name='Name', default='viewprism', **T, description='Start of every file name')
     numbering: EnumProperty(name='Numbering', default='AUTO', **T,
@@ -156,9 +144,13 @@ class ViewPrismSettings(bpy.types.PropertyGroup):
                                update=_recapture,
                                description='Preview resolution relative to the viewport')
     preview_auto: BoolProperty(name='Auto Refresh', default=False, update=_repaint, **T,
-                               description='Capture the preview again once the view and the scene stop changing')
+                               description='Capture the preview again once the view and the scene stop changing. '
+                                           'Turns itself off in scenes where that takes longer than 3 seconds')
     preview_thumbnails: BoolProperty(name='Thumbnails', default=True, update=_redraw, **T,
                                      description='Show small images of all four passes in the corner of the viewport')
+
+    # Not a setting: False in a new or freshly loaded window manager, see init_session_settings().
+    initialized: BoolProperty(default=False, options={'HIDDEN'})
 
 
 class ViewPrismPreferences(bpy.types.AddonPreferences):
@@ -184,7 +176,8 @@ def preferences(context=None):
 
 
 def _setting_names(s):
-    return [p.identifier for p in s.bl_rna.properties if p.identifier not in {'rna_type', 'name'} and not p.is_readonly]
+    return [p.identifier for p in s.bl_rna.properties
+            if p.identifier not in {'rna_type', 'name', 'initialized'} and not p.is_readonly]
 
 
 def copy_settings(src, dst):
@@ -202,22 +195,58 @@ def settings(context=None):
     return context.window_manager.viewprism
 
 
-_initialized_wm = set()
-
-
 def init_session_settings(context=None):
-    """Copy persistent defaults into the session settings once per window manager."""
+    """Copy the saved defaults into session settings that do not have them yet.
+
+    Opening a file with Load UI (Blender's default) and File > New replace the window manager's data,
+    which would leave the factory settings; its address can stay the same, so the state is a property
+    of the data itself. Without Load UI the data, and so the current settings, are kept.
+    """
     context = context or bpy.context
     wm = context.window_manager
-    if wm is None:
+    if wm is None or wm.viewprism.initialized:
         return
-    key = wm.as_pointer()
-    if key in _initialized_wm:
-        return
+    wm.viewprism.initialized = True
     prefs = preferences(context)
     if prefs is not None:
         copy_settings(prefs.defaults, wm.viewprism)
-    _initialized_wm.add(key)
+
+
+@bpy.app.handlers.persistent
+def _on_load_post(*_args):
+    init_session_settings()
+
+
+# ----------------------------------------------------------------------------- settings as used by the layers
+
+def selected_passes(s):
+    return [p for p, flag in PASS_FLAGS.items() if getattr(s, flag)]
+
+
+def pass_formats(s, pass_name):
+    """File types the settings of a pass ask for (whether or not the pass is exported)."""
+    if pass_name == 'depth':
+        png, exr = s.depth_png, s.depth_exr
+    elif pass_name == 'normal':
+        png, exr = s.normal_png, s.normal_exr
+    elif pass_name == 'object_id':
+        png, exr = 'PNG16' if s.id_png else 'NONE', s.id_exr
+    else:
+        png, exr = 'PNG8', False
+    return ([png] if png != 'NONE' else []) + (['EXR'] if exr else [])
+
+
+def depth_display(s):
+    """Display encoding of the depth pass; the preview and the PNG use the same one."""
+    value = s.depth_background == 'VALUE'
+    return {'range': s.depth_range, 'near': s.depth_near, 'far': s.depth_far, 'near_white': s.depth_near_white,
+            'background': s.depth_background_value if value else s.depth_background}
+
+
+def normal_display(s):
+    """Display encoding of the normal pass; the preview and the PNG use the same one."""
+    return {'background': (0.5, 0.5, 1.0) if s.normal_background == 'FLAT' else (0.0, 0.0, 0.0),
+            'flip_x': s.normal_flip_x, 'flip_y': s.normal_flip_y}
 
 
 classes = (ViewPrismSettings, ViewPrismPreferences)
@@ -227,10 +256,15 @@ def register():
     for c in classes:
         bpy.utils.register_class(c)
     bpy.types.WindowManager.viewprism = PointerProperty(type=ViewPrismSettings)
+    bpy.app.handlers.load_post.append(_on_load_post)
+    init_session_settings()
 
 
 def unregister():
+    if _on_load_post in bpy.app.handlers.load_post:
+        bpy.app.handlers.load_post.remove(_on_load_post)
+    for wm in bpy.data.window_managers:
+        wm.viewprism.initialized = False        # enabling the add-on again starts from the defaults
     del bpy.types.WindowManager.viewprism
-    _initialized_wm.clear()
     for c in reversed(classes):
         bpy.utils.unregister_class(c)

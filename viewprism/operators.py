@@ -14,9 +14,8 @@ from .i18n import iface, message, rpt
 from .i18n_data import CONTEXT
 from .projection import ProjectionError
 
-VERSION = '0.3.0'
+VERSION = '0.3.1'
 _ERRORS = (viewport.ViewError, cap.CaptureError, export.ExportError, EncodeError, ProjectionError, OSError)
-PASS_LABELS = {'depth': 'Depth', 'normal': 'Normal', 'object_id': 'Object ID', 'mask': 'Mask'}
 
 # Last export, shown in the panel (session only). `signature` = the settings it was made with, so the
 # panel can tell when the shown result no longer matches the current settings.
@@ -28,24 +27,12 @@ def _set_status(text, level='INFO', warnings=(), settings=None):
                   signature=props.signature(settings) if settings is not None else None)
 
 
-def selected_passes(settings):
-    return [p for p, on in (('depth', settings.use_depth), ('normal', settings.use_normal),
-                            ('object_id', settings.use_object_id), ('mask', settings.use_mask)) if on]
-
-
 def output_formats(settings):
-    out = {}
-    if settings.use_depth:
-        out['depth'] = ([settings.depth_png] if settings.depth_png != 'NONE' else []) + (['EXR'] if settings.depth_exr else [])
-    if settings.use_normal:
-        out['normal'] = ([settings.normal_png] if settings.normal_png != 'NONE' else []) + (['EXR'] if settings.normal_exr else [])
-    if settings.use_object_id:
-        out['object_id'] = (['PNG16'] if settings.id_png else []) + (['EXR'] if settings.id_exr else [])
-    if settings.use_mask:
-        out['mask'] = ['PNG8']
+    """dict pass -> file types of the selected passes; ExportError if there is nothing to write."""
+    out = {p: props.pass_formats(settings, p) for p in props.selected_passes(settings)}
     empty = [p for p, f in out.items() if not f]
     if empty:
-        names = ', '.join(iface(PASS_LABELS[p]) for p in empty)
+        names = ', '.join(iface(props.PASS_LABELS[p]) for p in empty)
         raise export.ExportError(iface('No file type is selected for {}. Choose PNG or EXR in the settings of '
                                        'that pass.').format(names))
     if not out:
@@ -54,14 +41,10 @@ def output_formats(settings):
 
 
 def writer_options(settings, source, *, base_name=None, numbering=None):
-    bg = settings.depth_background
     return {
         'outputs': output_formats(settings),
-        'depth': {'range': settings.depth_range, 'near': settings.depth_near, 'far': settings.depth_far,
-                  'near_white': settings.depth_near_white,
-                  'background': settings.depth_background_value if bg == 'VALUE' else bg},
-        'normal': {'background': (0.5, 0.5, 1.0) if settings.normal_background == 'FLAT' else (0.0, 0.0, 0.0),
-                   'flip_x': settings.normal_flip_x, 'flip_y': settings.normal_flip_y},
+        'depth': props.depth_display(settings),
+        'normal': props.normal_display(settings),
         'exr': {'compression': settings.exr_compression},
         'base_name': settings.base_name if base_name is None else base_name,
         'numbering': settings.numbering if numbering is None else numbering,
@@ -151,13 +134,16 @@ def planned_files(settings):
 
 # ----------------------------------------------------------------------------- capture + export
 
-def capture_view(context, view, settings, request=None, source=None):
-    passes = selected_passes(settings)
+def export_request(context, view, settings):
+    """(request, source) for the selected passes; the mask is always captured (it is the alpha channel)."""
+    passes = props.selected_passes(settings)
     if not passes:
         raise export.ExportError(iface('Select at least one pass to export.'))
-    if request is None:
-        request, source = viewport.build_request(view, context.scene, context.evaluated_depsgraph_get(),
-                                                 settings, sorted(set(passes) | {'mask'}, key=cap.PASSES.index))
+    return viewport.build_request(view, context.scene, context.evaluated_depsgraph_get(), settings,
+                                  sorted({*passes, 'mask'}, key=cap.PASSES.index))
+
+
+def capture_view(context, view, request):
     cap.validate_request(request)          # size limits first, so their message wins over the memory one
     try:                                   # capture + export peak, checked before any GPU work
         mem = resources.check(request['width'], request['height'], export=True)
@@ -172,13 +158,13 @@ def capture_view(context, view, settings, request=None, source=None):
         msg = 'the viewport clipping region (Alt+B) is not applied to the export'
         result['warnings'].append(msg)
         result.setdefault('warnings_anonymous', []).append(msg)
-    return result, request, source
+    return result
 
 
-def _finish(op, result, res, request, settings):
+def _finish(op, result, res, request, settings, seconds):
+    """Report the result of an export that took `seconds` (capture, encoding and writing)."""
     invalidate_plan()
     n_ok, failed = len(res['written']), res['failed']
-    ms = result['stats']['seconds']['total'] * 1000
     size = f"{request['width']} × {request['height']}"
     for w in result['warnings']:
         op.report({'WARNING'}, f'ViewPrism: {message(w)}')
@@ -189,7 +175,7 @@ def _finish(op, result, res, request, settings):
                                                                             res['stem']), 'ERROR',
                     result['warnings'] + [f'{n}: {e}' for n, e in failed], settings)
         return {'CANCELLED'}
-    text = iface('Saved {} files as {}_* ({} px, {:.0f} ms).').format(n_ok, res['stem'], size, ms)
+    text = iface('Saved {} files as {}_* ({} px, {:.0f} ms).').format(n_ok, res['stem'], size, seconds * 1000)
     op.report({'INFO'}, f'ViewPrism: {text}')
     _set_status(text, 'WARNING' if result['warnings'] else 'INFO', result['warnings'], settings)
     return {'FINISHED'}
@@ -278,18 +264,17 @@ class VIEWPRISM_OT_export(bpy.types.Operator):
             with _WaitCursor(context):
                 view = viewport.resolve(context)
                 directory = output_directory(settings.output_dir)
-                result, request, source = capture_view(context, view, settings)
-                options = writer_options(settings, source)
-                res = writer.export_capture(result, options, directory)
+                request, source = export_request(context, view, settings)
+                result = capture_view(context, view, request)
+                res = writer.export_capture(result, writer_options(settings, source), directory)
         except _ERRORS as exc:
             return _fail(self, exc, settings)
-        res['seconds'] = time.perf_counter() - t0
-        return _finish(self, result, res, request, settings)
+        return _finish(self, result, res, request, settings, time.perf_counter() - t0)
 
 
 class VIEWPRISM_OT_export_as(bpy.types.Operator):
     bl_idname = 'viewprism.export_as'
-    bl_label = 'Export As…'
+    bl_label = 'Export As...'
     bl_description = 'Choose a folder and base name, then export the selected passes from this viewport'
     bl_translation_context = CONTEXT
     bl_options = {'REGISTER'}
@@ -307,9 +292,7 @@ class VIEWPRISM_OT_export_as(bpy.types.Operator):
             view = viewport.resolve(context)
             output_formats(settings)
             # Freeze the view *before* the file browser takes over the context.
-            passes = sorted(set(selected_passes(settings)) | {'mask'}, key=cap.PASSES.index)
-            self._request, self._source = viewport.build_request(
-                view, context.scene, context.evaluated_depsgraph_get(), settings, passes)
+            self._request, self._source = export_request(context, view, settings)
             self._pointers = view.pointers()
         except _ERRORS as exc:
             return _fail(self, exc, settings)
@@ -323,27 +306,29 @@ class VIEWPRISM_OT_export_as(bpy.types.Operator):
 
     def execute(self, context):
         settings = props.settings(context)
+        t0 = time.perf_counter()
         if not getattr(self, '_pointers', None):
             return _fail(self, viewport.ViewError(iface('Export As must be started from a 3D Viewport.')), settings)
         directory, name = os.path.split(bpy.path.abspath(self.filepath))
-        stem = name
-        for ext in ('.png', '.exr', '.json'):
-            if stem.lower().endswith(ext):
-                stem = stem[:-len(ext)]
-        for suffix in ('_depth', '_normal', '_id', '_mask', '_meta'):
-            if stem.endswith(suffix):
-                stem = stem[:-len(suffix)]
+        stem, ext = os.path.splitext(name)              # an existing file may have been picked
+        if ext.lower() in ('.png', '.exr', '.json'):
+            for suffix in (*export.SUFFIX.values(), 'meta'):
+                if stem.endswith(f'_{suffix}'):
+                    stem = stem.removesuffix(f'_{suffix}')
+                    break
+        else:
+            stem = name
         try:
             with _WaitCursor(context):
                 view = viewport.find(self._pointers)
-                result, request, source = capture_view(context, view, settings, self._request, self._source)
-                res = writer.export_capture(result, writer_options(settings, source, base_name=stem,
+                result = capture_view(context, view, self._request)
+                res = writer.export_capture(result, writer_options(settings, self._source, base_name=stem,
                                                                    numbering='NONE'), directory)
         except _ERRORS as exc:
             return _fail(self, exc, settings)
         settings.output_dir = directory + os.sep
         settings.base_name = stem
-        return _finish(self, result, res, request, settings)
+        return _finish(self, result, res, self._request, settings, time.perf_counter() - t0)
 
 
 class VIEWPRISM_OT_preview(bpy.types.Operator):

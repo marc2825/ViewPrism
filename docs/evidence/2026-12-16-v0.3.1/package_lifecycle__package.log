@@ -1,0 +1,13 @@
+00:02.718  blend            | Read blend: "<HOME>\AppData\Local\Temp\viewprism-blend-qg_ulr9_\a.blend"
+00:03.031  blend            | Read blend: "<HOME>\AppData\Local\Temp\viewprism-blend-qg_ulr9_\a.blend"
+00:03.390  blend            | Saved session recovery to "<HOME>\AppData\Local\Temp\quit.blend"
+Info: ViewPrism: Saved 6 files as pkg_0001_* (1574 × 888 px, 136 ms).
+Info: ViewPrism: Saved 6 files as pkg_0001_* (1574 × 888 px, 119 ms).
+Info: Saved as "a.blend"
+Warning: 1 × Draw window: 8.1912 ms, average: 8.19120000 ms
+Info: ViewPrism: Saved 5 files as fromdefaults_0001_* (1574 × 888 px, 139 ms).
+Push constants have a minimum supported size of 128 bytes, however the constants added so far already reach 144 bytes. Consider using UBO.
+Push constants have a minimum supported size of 128 bytes, however the constants added so far already reach 144 bytes. Consider using UBO.
+Push constants have a minimum supported size of 128 bytes, however the constants added so far already reach 144 bytes. Consider using UBO.
+
+Blender quit

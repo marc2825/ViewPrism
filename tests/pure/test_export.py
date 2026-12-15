@@ -10,7 +10,9 @@ import unittest
 import numpy as np
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..')))
-from viewprism import exr, export, png, writer  # noqa: E402
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', 'tools')))
+from image_decoders import decode_exr, decode_png  # noqa: E402
+from viewprism import export, writer  # noqa: E402
 
 
 def read_bytes(path):
@@ -153,25 +155,25 @@ class EndToEnd(unittest.TestCase):
                 'depth.png', 'depth.exr', 'normal.png', 'normal.exr', 'id.png', 'id.exr', 'mask.png', 'meta.json')))
             rd = lambda n: read_bytes(os.path.join(d, f'{stem}_{n}'))
             # depth PNG16: near(2.0) -> 65535, far(6.0) -> 0, background -> 0 (far colour)
-            dp = png.decode(rd('depth.png'))[0][..., 0]
+            dp = decode_png(rd('depth.png'))[0][..., 0]
             self.assertEqual(int(dp[1, 1]), 65535)
             self.assertEqual(int(dp[3, 5]), 0)
             self.assertEqual(int(dp[0, 0]), 0)
             # depth EXR is raw & bit exact
-            ch, _ = exr.decode(rd('depth.exr'))
+            ch, _ = decode_exr(rd('depth.exr'))
             np.testing.assert_array_equal(ch['Z'], r['depth'])
             np.testing.assert_array_equal(ch['A'], r['mask'].astype(np.float32))
             # normal PNG8: (0,0,1) -> (128,128,255), (0.6,0,0.8) -> round(1.6*127.5)=204
-            npng = png.decode(rd('normal.png'))[0]
+            npng = decode_png(rd('normal.png'))[0]
             np.testing.assert_array_equal(npng[1, 1], [128, 128, 255])
             np.testing.assert_array_equal(npng[3, 5], [204, 128, 230])
             np.testing.assert_array_equal(npng[0, 0], [0, 0, 0])
-            ch, _ = exr.decode(rd('normal.exr'))
+            ch, _ = decode_exr(rd('normal.exr'))
             np.testing.assert_array_equal(np.stack([ch['R'], ch['G'], ch['B']], -1), r['normal'])
             # ids exact in both encodings
-            np.testing.assert_array_equal(png.decode(rd('id.png'))[0][..., 0], r['object_id'])
-            np.testing.assert_array_equal(exr.decode(rd('id.exr'))[0]['id'], r['object_id'])
-            np.testing.assert_array_equal(png.decode(rd('mask.png'))[0][..., 0] == 255, r['mask'])
+            np.testing.assert_array_equal(decode_png(rd('id.png'))[0][..., 0], r['object_id'])
+            np.testing.assert_array_equal(decode_exr(rd('id.exr'))[0]['id'], r['object_id'])
+            np.testing.assert_array_equal(decode_png(rd('mask.png'))[0][..., 0] == 255, r['mask'])
             meta = json.loads(rd('meta.json').decode('utf-8'))
             self.assertEqual(meta['id_map'], {'1': 'Near', '2': 'Far ünïcödé'})
             self.assertEqual(meta['passes']['depth']['png']['range'], [2.0, 6.0])
@@ -191,7 +193,7 @@ class EndToEnd(unittest.TestCase):
             res = writer.export_capture(r, opts, sub)
             self.assertEqual(res['failed'], [])
             self.assertTrue(res['stem'].startswith('深度テスト é_'))
-            z = exr.decode(read_bytes(os.path.join(sub, f"{res['stem']}_depth.exr")))[0]['Z']
+            z = decode_exr(read_bytes(os.path.join(sub, f"{res['stem']}_depth.exr")))[0]['Z']
             np.testing.assert_array_equal(z, r['depth'])
 
     def test_normal_flip_only_changes_png(self):
@@ -201,10 +203,10 @@ class EndToEnd(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             res = writer.export_capture(r, opts, d)
             stem = res['stem']
-            npng = png.decode(read_bytes(os.path.join(d, f'{stem}_normal.png')))[0]
+            npng = decode_png(read_bytes(os.path.join(d, f'{stem}_normal.png')))[0]
             # (0.6, 0, 0.8) flipped -> (-0.6, -0, 0.8) -> round((-0.6*0.5+0.5)*255)=51, 128, 230
             np.testing.assert_array_equal(npng[3, 5], [51, 128, 230])
-            ch, _ = exr.decode(read_bytes(os.path.join(d, f'{stem}_normal.exr')))
+            ch, _ = decode_exr(read_bytes(os.path.join(d, f'{stem}_normal.exr')))
             np.testing.assert_array_equal(ch['R'], r['normal'][..., 0])          # raw stays canonical
             meta = json.loads(read_text(os.path.join(d, f'{stem}_meta.json')))
             self.assertEqual(meta['passes']['normal']['png']['mapping'], 'rgb = (-n.x, -n.y, n.z) * 0.5 + 0.5')

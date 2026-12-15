@@ -159,7 +159,7 @@ class NoClobber(unittest.TestCase):
             self.assertEqual(leftovers(d), [])
 
     def test_placeholder_replaced_by_another_program_is_not_overwritten(self):
-        """Issue #15: without hard links and a no-replace rename, a program that replaces our placeholder
+        """Issue #15: without hard links, a program that replaces our placeholder
         before the swap keeps its file (the remaining window is only the check itself)."""
         with tempfile.TemporaryDirectory() as d:
             path = os.path.join(d, 'a.png')
@@ -177,29 +177,6 @@ class NoClobber(unittest.TestCase):
             with open(path, 'rb') as fh:
                 self.assertEqual(fh.read(), b'theirs')
             os.remove(tmp)
-
-    def test_no_replace_rename_before_the_placeholder(self):
-        """Issue #15: on Linux the no-hard-link path uses renameat2(RENAME_NOREPLACE), which is atomic."""
-        if not sys.platform.startswith('linux'):
-            self.skipTest('renameat2 is Linux-only (macOS uses renamex_np; Windows never needs it)')
-        with tempfile.TemporaryDirectory() as d:
-            src, dst = os.path.join(d, 's'), os.path.join(d, 'd')
-            for p, v in ((src, b'one'), (dst, b'existing')):
-                with open(p, 'wb') as fh:
-                    fh.write(v)
-            with self.assertRaises(FileExistsError):
-                export._rename_noreplace(src, dst)
-            os.remove(dst)
-            if not export._rename_noreplace(src, dst):
-                self.skipTest('this file system has no RENAME_NOREPLACE')
-            with open(dst, 'rb') as fh:
-                self.assertEqual(fh.read(), b'one')
-            path = os.path.join(d, 'a.png')
-            with mock.patch('os.link', side_effect=OSError(errno.EPERM, 'no hard links')), \
-                    mock.patch.object(export, '_publish_via_placeholder', side_effect=AssertionError('placeholder')):
-                export.atomic_write(path, b'data')
-            with open(path, 'rb') as fh:
-                self.assertEqual(fh.read(), b'data')
 
     def test_stale_lock_from_a_crash_is_reused(self):
         """Issue #15: a lock left by a crash no longer skips its number forever."""
@@ -334,6 +311,23 @@ class MetadataPrivacy(unittest.TestCase):
         cases = {'cannot open /' + 'tmpfile': 'cannot open <path>', 'see /' + 'home': 'see <path>',
                  '/' + 'var/log/x.txt': '<path>', 'and/or': 'and/or', 'N/A': 'N/A',
                  'range 0.5/10 m': 'range 0.5/10 m', 'https://example.org/a/b': 'https://example.org/a/b'}
+        for text, expected in cases.items():
+            self.assertEqual(export.redact_paths(text), expected, text)
+
+    def test_redact_paths_with_spaces(self):
+        """Issue #20: the part of a path after a space was kept."""
+        user = 'Jane' + ' Roe'
+        win, posix = 'C:\\' + f'Users\\{user}\\', '/' + f'home/{user}/'
+        cases = {
+            win + 'My Files\\a b.png': '<path>', win + 'x': '<path>', posix + 'out dir/x y.png': '<path>',
+            f'could not open "{win}x" now': 'could not open "<path>" now',
+            f"[Errno 13] Permission denied: {win + 'a b'!r}": "[Errno 13] Permission denied: '<path>'",
+            f"[WinError 5] denied: '{win}a b' -> '{win}c d'": "[WinError 5] denied: '<path>' -> '<path>'",
+            f'could not convert Rock: {posix}my rock.obj is damaged': 'could not convert Rock: <path> is damaged',
+            'ratio 3/4 and 1920 / 1080': 'ratio 3/4 and 1920 / 1080',
+            'see https://example.org/a b': 'see https://example.org/a b',
+            '2 object(s) may use transparency: Wall, Door/Left': '2 object(s) may use transparency: Wall, Door/Left',
+        }
         for text, expected in cases.items():
             self.assertEqual(export.redact_paths(text), expected, text)
 

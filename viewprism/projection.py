@@ -112,6 +112,29 @@ def validate_projection(p):
     clip_range(p)  # raises for invalid persp/ortho ranges
 
 
+def outside_view(projection, modelviews, lo, hi):
+    """Which boxes cannot touch the image: bool array (N), for N model-view matrices (N,4,4) and the
+    boxes' corners lo, hi (N,3) in model space.
+
+    A box counts as outside only if one side plane of the view volume has all of it on the far side,
+    by more than the rounding error of the GPU's 32-bit arithmetic. So nothing visible is dropped; a
+    box near a corner of the volume may be kept although it is outside.
+    """
+    with np.errstate(invalid='ignore', over='ignore'):      # NaN or infinite boxes are kept
+        clip = projection @ modelviews
+        size = np.abs(projection) @ np.abs(modelviews)
+        center, half = (hi + lo) / 2, (hi - lo) / 2
+        reach = np.abs(center) + half
+        outside = np.zeros(len(modelviews), bool)
+        for axis in (0, 1):
+            for sign in (1, -1):
+                plane = sign * clip[:, axis] - clip[:, 3]          # <= 0 inside: -w <= x <= w
+                nearest = (plane[:, :3] * center).sum(1) - (np.abs(plane[:, :3]) * half).sum(1) + plane[:, 3]
+                terms = size[:, axis] + size[:, 3]
+                outside |= nearest > 1e-5 * ((terms[:, :3] * reach).sum(1) + terms[:, 3])
+    return outside
+
+
 def crop_to_aspect(p, src_aspect, dst_aspect):
     """Centred crop of the image described by ``p`` (aspect W/H ``src_aspect``) to ``dst_aspect``.
 
@@ -145,38 +168,6 @@ def shift_ortho_origin_to_near(view, p):
     t_inv = np.eye(4)
     t_inv[2, 3] = -near
     return t @ view, p @ t_inv, -near
-
-
-def project(p, view, points, width, height):
-    """Project world points (N,3) -> (col_float, row_float, view_depth, ndc_z).
-
-    Column/row are continuous pixel coordinates (pixel centres at +0.5),
-    top-left origin. Used by tests and overlays; the GPU does its own projection.
-    """
-    pts = np.asarray(points, dtype=np.float64).reshape(-1, 3)
-    hom = np.concatenate([pts, np.ones((len(pts), 1))], axis=1)
-    vpos = hom @ view.T
-    clip = vpos @ p.T
-    ndc = clip[:, :3] / clip[:, 3:4]
-    col = (ndc[:, 0] + 1.0) * 0.5 * width
-    row = (1.0 - ndc[:, 1]) * 0.5 * height
-    return col, row, -vpos[:, 2], ndc[:, 2]
-
-
-def perspective(fov_y, aspect, near, far):
-    """Symmetric OpenGL perspective matrix (helper for tests/tools)."""
-    f = 1.0 / math.tan(fov_y / 2.0)
-    return np.array([[f / aspect, 0, 0, 0], [0, f, 0, 0],
-                     [0, 0, -(far + near) / (far - near), -2 * far * near / (far - near)],
-                     [0, 0, -1, 0]], dtype=np.float64)
-
-
-def orthographic(half_height, aspect, near, far):
-    """Symmetric OpenGL orthographic matrix (helper for tests/tools)."""
-    hw = half_height * aspect
-    return np.array([[1 / hw, 0, 0, 0], [0, 1 / half_height, 0, 0],
-                     [0, 0, -2 / (far - near), -(far + near) / (far - near)],
-                     [0, 0, 0, 1]], dtype=np.float64)
 
 
 def locked_height(width, src_width, src_height):
