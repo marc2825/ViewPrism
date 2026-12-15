@@ -23,26 +23,30 @@ changes.
 
 ![Depth, normal, object ID (display colours) and mask exported from one viewport](docs/images/passes_grid.png)
 
-*Real output from `tools/make_screenshots.py`: depth (near = white), camera-space normal, object ID
-(shown with display colours; the file stores the integer ID), mask.*
+**[Download the teaser scene](tests/viewprism.blend)** · Blender 4.5 LTS · 1.3 MB · On GitHub choose **Download raw file**.
 
-> **Status: pre-release.** Verified on Blender 5.3.0 / Windows 11 / NVIDIA (Vulkan and OpenGL), and
-> in CI on Linux with Blender **4.5 LTS**, 5.0, 5.1, 5.2 and 5.3 (Mesa software OpenGL) and on Windows
-> with 4.5 LTS and 5.3 (background checks only). Not verified yet: macOS/Metal, AMD/Intel GPUs,
-> Blender 4.5 on Windows with a GPU, and a human hands-on pass ([#9](https://github.com/marc2825/ViewPrism/issues/9)).
-> Requires Blender 4.5 or newer. Details: [docs/QA_REPORT.md](docs/QA_REPORT.md).
+Open the file in camera view (Numpad 0 if needed). In the ViewPrism sidebar, enable all four passes,
+keep **Camera Frame** on and set **Size** to **View** at **100%**. Export to get the same 640 × 360
+images as above. The top row shows depth (near is white) and camera-space normals.
+The bottom row shows object ID and mask. The colours show the IDs in the preview. The file stores integers.
+Switch the ID setting from **Object** to **Instance** to give each of the five beads its own ID.
+
+> **Pre-release** · Requires Blender 4.5 or newer. Local checks of ViewPrism 0.3.2 cover
+> Windows 11 and NVIDIA with Blender 4.5.17 (OpenGL) and 5.3.1 (Vulkan and OpenGL).
+> See the [QA report](docs/QA_REPORT.md) for previous CI runs and
+> [#9](https://github.com/marc2825/ViewPrism/issues/9) for outstanding hands-on and hardware checks.
 
 ## Why
 
 Blender's own passes are accurate but need a camera, view-layer passes, compositor or output setup and
 a render, and they leave those changes in your file. ViewPrism draws the evaluated geometry of the
-current view once on the GPU and writes the data passes directly:
+current view on the GPU and writes the data passes directly.
 
 - **Current view, no camera.** Perspective, orthographic and camera views; when you look through a
   camera, the exact camera frame is exported (same framing as a render).
 - **Nothing changes.** No objects, cameras, materials, nodes, passes or render settings are created or
   modified, no undo steps; settings are not saved into your .blend file.
-- **Consistent passes.** Depth, normal, ID and mask come from the same fragment of one draw, so they
+- **Consistent passes.** Depth, normal, ID and mask come from the same fragment, so they
   are aligned by construction (`mask == finite depth == id > 0`).
 - **Real data.** Planar depth in scene units as float EXR, signed camera-space normals, integer object IDs with
   any render engine, and a JSON file with matrices and the ID map.
@@ -102,11 +106,10 @@ and, in camera view, the camera name. *Output Details → Names: Anonymized* wri
 Error entries never contain file system paths. Keep in mind that the images themselves, the file names
 you choose and the camera geometry can still reveal what is in your scene.
 
-**Safe writing.** Existing files are never replaced unless you choose *Name Only + Overwrite*, even
-if another program creates a file with the same name while ViewPrism is writing. Automatic numbering
-reserves its number, so several Blender instances exporting into the same folder do not collide. On
-macOS and Linux, drives without hard links (FAT/exFAT USB drives, some network shares) use an exclusive
-placeholder, which still never replaces existing files or other ViewPrism exports.
+**Safe writing.** Overwrite is only available with *Name Only*. Automatic numbering reserves
+the next free number across Blender processes. On macOS and Linux drives without hard links,
+ViewPrism creates and verifies an exclusive empty placeholder before the final rename. Avoid
+other programs replacing these placeholders while an export is running.
 
 In a free orthographic viewport the depth origin is moved back to the near clipping plane so all depths
 are positive (recorded in the metadata). In camera view the depth is measured from the camera like the
@@ -119,12 +122,15 @@ normals 0.02°.
   clouds and Grease Pencil are not represented. ViewPrism warns about displacement, transparency and
   objects whose viewport and render modifiers differ, and lists unsupported visible objects.
 - Objects displayed as Wire/Bounds are skipped. The viewport clipping region (Alt+B) is not applied.
+- Camera Frame supports perspective and orthographic cameras. Panoramic and custom projections are unsupported.
+- For large images, ViewPrism can render in tiles when memory is tight or a full GPU target cannot
+  be allocated. Resolution stays the same. Tiling takes extra time and still needs RAM for the
+  finished passes. The metadata records when it was used.
 - Aliased edges (single sample per pixel), like Cycles' data passes.
 - No animation/sequence export yet.
 - Max. 16 384 px per side and 33.5 MP per image; object ID PNG max 65 535 (use EXR above).
-- Speed: a 1080p capture takes ~50–200 ms, plus file encoding. That is comparable to a pre-configured
-  EEVEE pass render. The point is the missing setup and the untouched scene, not raw speed
-  (see [docs/PERFORMANCE.md](docs/PERFORMANCE.md)).
+- Speed depends on the scene, driver and available memory. See [measurements and test scenes](docs/PERFORMANCE.md)
+  for capture, encoding and writing times.
 
 ## Alternatives
 
@@ -160,5 +166,5 @@ ViewPrism is free software: you can redistribute it and/or modify it under the t
 General Public License, version 3 or (at your option) any later version** (`GPL-3.0-or-later`). See
 [LICENSE](LICENSE). Copyright © 2026 marc2825.
 
-The logo and images in `branding/` and `docs/images/` are covered by the same license. The license
-does not grant rights to use the ViewPrism name or logo as a trademark for other products.
+The same license covers the sample scene and the media in `branding/` and `docs/images/`.
+It does not grant rights to use the ViewPrism name or logo as a trademark for other products.

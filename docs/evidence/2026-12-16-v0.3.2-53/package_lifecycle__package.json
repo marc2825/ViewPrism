@@ -1,0 +1,11 @@
+{
+  "status": "pass",
+  "blender": "5.3.1",
+  "results": [
+    {
+      "test": "package_lifecycle",
+      "status": "pass",
+      "detail": "isolated user dir <HOME>\\Blender_Addon\\Depth_Renderer\\dist\\tmp-candidate53\\viewprism-checks-8zjs99x0\\viewprism-suite-pbywlniz\\user; installed + enabled from viewprism; export ok: 6 files; disabled cleanly; re-enabled and exported again; saved defaults used without the panel, after opening a file and after File > New; README sample opened with five instances and four aligned 640 x 360 passes; uninstalled, directory removed"
+    }
+  ]
+}

@@ -171,6 +171,39 @@ The stress run above repeated with v0.3.1 ([`evidence/2026-12-16-stress/`](evide
 capture at 1080p / 4K / 8K 0.47 / 0.64 / 1.95 s (Vulkan) and 0.42 / 0.58 / 1.35 s (OpenGL), preview
 0.35 s and 0.33 s, with or without thumbnails.
 
+### 0.3.2 candidate on Windows 11, Blender 5.3.1 and RTX 3060 Ti
+
+The 1920 × 1080 complex scene in `tools/bench_inner.py` contains 1,103,042 triangles. Each of four
+fresh Vulkan processes performed a cold capture followed by nine timed warm captures. Run order was
+v0.3.1, candidate, candidate, v0.3.1 to reduce bias from changing machine load. The table excludes
+file encoding. These numbers apply to this scene and driver (NVIDIA 610.88).
+
+| Version | Warm median by process | Pooled warm median (18 captures) |
+|---|---|---|
+| v0.3.1 | 264.4 and 270.4 ms | 264.9 ms |
+| 0.3.2 candidate | 219.1 and 225.9 ms | 222.7 ms |
+
+The median capture time fell by about 16%. Shared smooth vertices, direct evaluated mesh reads and
+fewer intermediate copies helped. Submitting both face windings costs extra index memory and GPU
+work. Scenes limited by triangle processing can behave differently.
+
+Depth EXR, depth PNG, ID PNG and mask PNG matched byte for byte across these four runs. Both
+candidate normal PNGs matched the first baseline. The second baseline differed by one 8-bit level
+in one red channel at one pixel. A separate `tools/benchmark.py --runs 1` comparison against Cycles
+gave identical masks in both scenes. In the complex scene, p99 relative depth error was 4.30e-6,
+median normal error 0.015° and interior ID agreement 99.9983%. At occlusion boundaries the maximum
+relative depth difference reached 12.84%.
+
+A separate `tools/stress.py` run on each backend used 40,401 Geometry Nodes instances. Both ran
+1080p, 4K, 8K, repeated 4K captures, preview refresh and injected failure recovery. At 8K both used
+tiles and sequential encoding. The CPU and available memory varied between runs, so these times
+should not be used to rank the two backends.
+
+| Backend | Free physical RAM at 8K check | 7680 × 4320 capture | Encode and write | Process peak through 8K |
+|---|---|---|---|---|
+| Vulkan | 1.2 GB | 3.00 s | 11.62 s | 3,209 MB |
+| OpenGL | 1.9 GB | 1.55 s | 7.40 s | 2,843 MB |
+
 ### Memory guard
 
 `viewprism/resources.py` estimates **160 bytes/pixel** of process memory for capture + export and
@@ -183,8 +216,9 @@ the process peak of the whole 8K export never exceeded the capture peak. Policy 
   exceeds 90 % of the memory that can still be committed (free RAM + page file/swap);
 - **warn** (export still runs) when it exceeds 80 % of the *free physical* memory, because the system
   may page;
-- GPU memory cannot be queried portably from Blender's Python API; GPU allocation errors are reported as
-  errors and the capture can be retried;
+- A warning selects sequential encoding. Above 8,388,608 pixels it also selects tiled drawing.
+  A failed full-frame target allocation can trigger a single tiled retry. Mesh buffers, the CPU
+  output arrays and driver-level failures remain outside the scope of that fallback.
 - the resolution limits (16 384 px per side, 33.5 MP) are checked first, so an oversized request gets the
   size message rather than a memory message, and the low-memory warning appears once per export.
 

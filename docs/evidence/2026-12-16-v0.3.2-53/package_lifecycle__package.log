@@ -1,0 +1,14 @@
+00:04.140  blend            | Read blend: "<HOME>\Blender_Addon\Depth_Renderer\dist\tmp-candidate53\viewprism-checks-8zjs99x0\viewprism-suite-pbywlniz\viewprism-blend-c457ibw8\a.blend"
+00:04.859  blend            | Read blend: "<HOME>\Blender_Addon\Depth_Renderer\dist\tmp-candidate53\viewprism-checks-8zjs99x0\viewprism-suite-pbywlniz\viewprism-blend-c457ibw8\a.blend"
+00:05.328  blend            | Read blend: "<HOME>\Blender_Addon\Depth_Renderer\tests\viewprism.blend"
+Info: ViewPrism: Saved 6 files as pkg_0001_* (1574 × 888 px, 218 ms).
+Info: ViewPrism: Saved 6 files as pkg_0001_* (1574 × 888 px, 225 ms).
+Info: Saved as "a.blend"
+Warning: 1 × Draw window: 19.0213 ms, average: 19.02130000 ms
+Info: ViewPrism: Saved 5 files as fromdefaults_0001_* (1574 × 888 px, 270 ms).
+Warning: 1 × Draw window: 40.9623 ms, average: 40.96230000 ms
+Info: ViewPrism: Saved 6 files as pkg_0001_* (640 × 360 px, 124 ms).
+context window before quitting: None
+00:06.312  blend            | Saved session recovery to "<HOME>\Blender_Addon\Depth_Renderer\dist\tmp-candidate53\viewprism-checks-8zjs99x0\viewprism-suite-pbywlniz\quit.blend"
+
+Blender quit

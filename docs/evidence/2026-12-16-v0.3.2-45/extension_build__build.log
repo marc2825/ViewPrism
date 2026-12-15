@@ -1,0 +1,41 @@
+$ ./dist/blender-4.5.17-windows-x64/blender.exe --factory-startup --command extension validate <HOME>\Blender_Addon\Depth_Renderer\dist\tmp-candidate45\viewprism-checks-4_oses71\dist\viewprism-build-p9mimxwz\source
+Success parsing TOML in "<HOME>\Blender_Addon\Depth_Renderer\dist\tmp-candidate45\viewprism-checks-4_oses71\dist\viewprism-build-p9mimxwz\source"
+
+exit 0
+
+$ ./dist/blender-4.5.17-windows-x64/blender.exe --factory-startup --command extension build --source-dir <HOME>\Blender_Addon\Depth_Renderer\dist\tmp-candidate45\viewprism-checks-4_oses71\dist\viewprism-build-p9mimxwz\source --output-filepath <HOME>\Blender_Addon\Depth_Renderer\dist\tmp-candidate45\viewprism-checks-4_oses71\dist\viewprism-build-p9mimxwz\viewprism-0.3.2.zip
+building: viewprism-0.3.2.zip
+complete
+created: "<HOME>\Blender_Addon\Depth_Renderer\dist\tmp-candidate45\viewprism-checks-4_oses71\dist\viewprism-build-p9mimxwz\viewprism-0.3.2.zip", 85069
+
+exit 0
+
+$ ./dist/blender-4.5.17-windows-x64/blender.exe --factory-startup --command extension validate <HOME>\Blender_Addon\Depth_Renderer\dist\tmp-candidate45\viewprism-checks-4_oses71\dist\viewprism-build-p9mimxwz\viewprism-0.3.2.zip
+Success parsing TOML in "<HOME>\Blender_Addon\Depth_Renderer\dist\tmp-candidate45\viewprism-checks-4_oses71\dist\viewprism-build-p9mimxwz\viewprism-0.3.2.zip"
+
+exit 0
+
+
+ZIP: viewprism-0.3.2.zip (85069 bytes)
+   LICENSE
+   __init__.py
+   blender_manifest.toml
+   capture.py
+   encode.py
+   export.py
+   exr.py
+   gpu_draw.py
+   i18n.py
+   i18n_data.py
+   operators.py
+   png.py
+   preview.py
+   projection.py
+   props.py
+   resources.py
+   scene_geometry.py
+   ui.py
+   viewport.py
+   writer.py
+Package: <HOME>\Blender_Addon\Depth_Renderer\dist\tmp-candidate45\viewprism-checks-4_oses71\dist\viewprism-0.3.2.zip
+BUILD PASS

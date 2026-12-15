@@ -4,27 +4,28 @@ Product name: **ViewPrism — Viewport Pass Exporter** (decided 2026-11-26; deve
 Merged into `main` on 2026-11-26 (PR #1, merge commit, full history kept). The repository
 `ViewPrism` (renamed from `Depth_Renderer`) is **public** since 2026-11-26. GitHub **pre-releases**:
 v0.1.0, v0.2.0, v0.3.0 (redesigned UI, Japanese) and **v0.3.1** (2026-12-16: fixes, faster large scenes
-and cleanup before the submission, PR #22). License: **GPL-3.0-or-later** (#6). extensions.blender.org: the listing and submission kit is for v0.3.1
-(`docs/EXTENSION_LISTING.md`, `docs/EXTENSION_SUBMISSION.ja.md`); the owner submits after a hands-on
-check. Planned features: `ROADMAP.md`; UI ideas: #17.
+and cleanup before the submission, PR #22). License: **GPL-3.0-or-later** (#6). The [listing](EXTENSION_LISTING.md)
+and [submission instructions](EXTENSION_SUBMISSION.ja.md) target **0.3.2**. The owner checks the
+published ZIP hands-on before submission. UI ideas remain in #17.
 
 Review issues of 2026-11-26: #6 licensing and rights (closed by PR #7), #4 export safety and metadata
 privacy (PR #8), #5 QA, resource limits and CI security (PR #10). CI dependencies per Python version and
 pinned Blender builds: PR #12 (supersedes Dependabot #11). Open follow-up: #9 (human hands-on QA,
-untested hardware). #20 and #21 (static reviews of v0.3.0) are handled in v0.3.1; the items left as they
-are, with the reasons, are in [`QA_REPORT.md`](QA_REPORT.md).
+untested hardware). The [QA report](QA_REPORT.md) records how 0.3.1 and 0.3.2 address
+the review findings in #20 and #21.
 
 ## Implemented
 
 | Area | State |
 |---|---|
-| Capture core (`viewprism/capture.py`, `gpu_draw.py`, `scene_geometry.py`) | single MRT GPU pass; depth / normal / ID / mask; perspective, orthographic and generic matrices; log/linear visibility depth; evaluated depsgraph with instances and viewport visibility; deterministic IDs (3 modes); one upload per shared mesh; objects outside the image skipped; texture reuse; per-capture framebuffer; GPU state restore; redraw before capturing after window changes; explicit errors (GPU errors suggest a lower resolution) |
-| Resources (`resources.py`) | memory estimate per pixel; refuse above 90 % of committable memory, warn above 80 % of free RAM; chunked/streamed encoders (8K export adds no memory beyond the capture); refuse scenes whose geometry does not fit into memory |
+| Capture core (`viewprism/capture.py`, `gpu_draw.py`, `scene_geometry.py`) | one MRT geometry pass per tile, full frame by default; depth / normal / ID / mask; perspective, orthographic and generic matrices; log/linear visibility depth; evaluated depsgraph with instances and viewport visibility; deterministic IDs (3 modes); one upload per shared mesh; objects outside the image skipped; texture reuse; per-capture framebuffer; GPU state restore; redraw before capturing after window changes; explicit errors (GPU errors suggest a lower resolution) |
+| Resources (`resources.py`) | memory estimate per pixel; refuse above 90 % of committable memory, warn above 80 % of free RAM; tiled fallback for large frames, chunked encoding, sequential writes under memory pressure; refuse scenes whose geometry does not fit into memory |
 | View → request (`viewport.py`) | operating region; camera frame in camera view; custom size with aspect lock or centered crop; sizes identical to Blender's render; positive ortho depth; quad view uses the main region; re-find view after the file browser |
 | Encoding / files (`encode.py`, `png.py`, `exr.py`, `export.py`, `writer.py`) | PNG 8/16, EXR float32/uint32 (ZIP/NONE), metadata JSON (full or anonymized names, path-free error codes), collision pre-check, numbering with exclusive reservation, no-clobber atomic publication, symlink handling, per-file errors, parallel encoding, no colour management |
 | UI (`ui.py`, `operators.py`, `props.py`, `preview.py`, `i18n.py`) | N panel redesigned after the UI review (2026-11-27): one row per pass (export checkbox, file summary, eye = large preview, gear = popover with all settings of the pass), Size, Output with the list of files Export will write (collisions marked; Export disabled with a reason), Export / Export As, result tied to the settings it was made with; Preview and Output Details sub-panels; panel menu (documentation, defaults). Preview: large overlay + thumbnails of all four passes, darker when outdated, auto refresh after stillness. English and Japanese (follows Blender's interface language) |
 | Warnings | viewport/render modifier differences, shader displacement, transparency, unsupported types, Wire/Bounds, Alt+B clipping, empty capture, low memory |
 | Packaging | extension manifest (min Blender 4.5.0, GPL-3.0-or-later), validate/build/audit tool (ZIP privacy scan, LICENSE included), install lifecycle test |
+| Demo | [Blender 4.5 sample](../tests/viewprism.blend) with a saved camera and Geometry Nodes instances, used for the teaser and ZIP tests |
 | CI/CD (GitHub Actions) | lint; pure tests (Windows/Linux × Python 3.11/3.13); Blender 4.5 LTS, 5.0, 5.1, 5.2, 5.3 on Linux (Xvfb + Mesa llvmpipe OpenGL) with harness, GUI/GPU suite, build and package lifecycle; Blender 4.5 LTS and 5.3 on Windows (background); secrets job (gitleaks + canary, privacy scan of tree and history); manual macOS probe; tag → validated ZIP + SHA-256 as a GitHub (pre-)release from an isolated publish job |
 | Tooling | test runners, benchmark + Cycles/EEVEE comparison, stress test, README image generator, evidence collector with sanitising and privacy scan, privacy scanner |
 | Docs | README (en/ja), ADR 0001, COMPETITORS (+ raw research), PERFORMANCE, QA_REPORT, TEST_MATRIX, MANUAL_QA_RESULTS, SECURITY_AND_RIGHTS, RELEASE_CHECKLIST, NAMING, EXTENSION_LISTING, CHANGELOG, CONTRIBUTING |
@@ -50,7 +51,8 @@ Full list with untested configurations: [`QA_REPORT.md`](QA_REPORT.md).
 | 5.3.0 | Windows 11 Pro 26200 | RTX 3060 Ti, **OpenGL 4.6** | local | harness + GUI suite + stress PASS |
 | **4.5.17 LTS**, 5.0.1, 5.1.2, 5.2.5, 5.3.0 | Ubuntu (GitHub runner) | Mesa llvmpipe, OpenGL 4.5 core (software) | CI | all gates PASS |
 | **4.5.17 LTS**, 5.3.0 | Windows Server (GitHub runner) | none (background mode) | CI | pure, harness (background), build PASS |
-| 4.5 LTS on Windows **with a GPU** | — | — | — | **NOT TESTED** (#9) |
+| **4.5.17 LTS** | Windows 11 | RTX 3060 Ti, **OpenGL** | local, 0.3.2 | harness, GUI 28/28, build and package PASS |
+| **5.3.1** | Windows 11 | RTX 3060 Ti, **Vulkan** and **OpenGL** | local, 0.3.2 | harness, GUI 28/28 each, build and package PASS |
 | any | macOS | Metal | — | **NOT TESTED** (#9) |
 | any | any | AMD / Intel GPUs, Linux hardware drivers | — | **NOT TESTED** (#9) |
 
@@ -60,6 +62,13 @@ OpenGL framebuffer across window contexts. The second one was a real ViewPrism b
 after a capture from a second, later closed window.
 
 ## Test results
+
+Local Windows runs cover 0.3.2 on [4.5.17](evidence/2026-12-16-v0.3.2-45/SUMMARY.md)
+and [5.3.1](evidence/2026-12-16-v0.3.2-53/SUMMARY.md). Each ran 117 pure tests with 113 passes
+and four platform skips. Ubuntu 24.04 under WSL passed all 117. Both installed ZIPs passed the [sample scene](../tests/viewprism.blend)
+export check. See the [QA report](QA_REPORT.md) for scope.
+
+### Previous releases
 
 - Local (Windows): [`docs/evidence/2026-12-16-v0.3.1/SUMMARY.md`](evidence/2026-12-16-v0.3.1/SUMMARY.md) (v0.3.1);
   earlier: [v0.3.0](evidence/2026-11-27-v0.3.0/SUMMARY.md), [v0.2.0](evidence/2026-11-27/SUMMARY.md); stress:
@@ -109,13 +118,11 @@ Reproduce locally with `python tools/run_all_checks.py --blender "<path>/blender
 
 1. **Differentiation is narrow** (see COMPETITORS): the value is "camera-free, untouched scene, raw
    aligned data in one click", not speed. An EEVEE pass render with an existing setup is about as fast.
-2. Metal, AMD/Intel and Windows 4.5 with a GPU are untested (#9). Push constants are kept at 128 B and
-   integer uniforms are avoided for portability, but this is unverified on those platforms.
+2. Metal, AMD/Intel and Linux hardware drivers still need testing (#9).
 3. No human hands-on QA yet (#9: file browser save/cancel, visual preview check, external apps).
 4. `collect` costs ≈ 5 µs per instance in Python; 200 000 instances take about a second per capture.
-5. GPU memory cannot be queried from Python; GPU exhaustion is reported as an error, not prevented.
-6. Blender prints "push constants … 144 bytes" warnings from its own built-in drawing (seen on 4.5 and
-   5.3, also without ViewPrism shaders). The ViewPrism capture shader uses exactly 128 bytes.
+5. Blender does not expose free GPU memory. Tiling can recover from allocation errors that reach
+   Python. The mesh batches and final arrays still need to fit. Native driver crashes remain possible.
 
 ## Owner decisions (2026-11-26)
 
@@ -131,7 +138,7 @@ Reproduce locally with `python tools/run_all_checks.py --blender "<path>/blender
 
 ## Next steps (proposed order)
 
-1. Owner: hands-on check and submission (`docs/EXTENSION_SUBMISSION.ja.md`, issue #9).
+1. Verify the published ZIP and complete the [owner checks](EXTENSION_SUBMISSION.ja.md) before submission.
 2. Answer the moderators' review comments; fix-ups as 0.3.x.
 3. Collect feedback from target users (illustration/compositing/AI-guide users) before adding features.
 4. If requested by users: frame-range export, ControlNet presets (verified conventions), mesh cache for

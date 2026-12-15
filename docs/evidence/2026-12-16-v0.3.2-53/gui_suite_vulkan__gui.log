@@ -1,0 +1,133 @@
+VIEWPRISM_SUITE running t_registration
+TEST t_registration pass
+VIEWPRISM_SUITE running t_empty_scene
+TEST t_empty_scene pass
+VIEWPRISM_SUITE running t_deviation_warnings
+<HOME>\Blender_Addon\Depth_Renderer\tests\blender\gui_suite.py:1478: DeprecationWarning: 'Material.use_nodes' is expected to be removed in Blender 6.0
+  mat.use_nodes = True
+<HOME>\Blender_Addon\Depth_Renderer\tests\blender\gui_suite.py:1483: DeprecationWarning: 'Material.use_nodes' is expected to be removed in Blender 6.0
+  dmat.use_nodes = True
+<HOME>\Blender_Addon\Depth_Renderer\tests\blender\gui_suite.py:1491: DeprecationWarning: 'Material.use_nodes' is expected to be removed in Blender 6.0
+  pmat.use_nodes = True
+TEST t_deviation_warnings pass
+VIEWPRISM_SUITE running t_visibility
+TEST t_visibility pass
+VIEWPRISM_SUITE running t_local_view
+TEST t_local_view pass
+VIEWPRISM_SUITE running t_modifier_and_scale
+TEST t_modifier_and_scale pass
+VIEWPRISM_SUITE running t_instances
+TEST t_instances pass
+VIEWPRISM_SUITE running t_large_scene_savings
+TEST t_large_scene_savings pass
+VIEWPRISM_SUITE running t_viewport_matrices
+TEST t_viewport_matrices pass
+VIEWPRISM_SUITE running t_camera_view
+<HOME>\Blender_Addon\Depth_Renderer\tests\blender\gui_suite.py:151: DeprecationWarning: 'Scene.compositing_node_group' is expected to be removed in Blender 6.0
+  comp = getattr(s, 'compositing_node_group', None)
+00:03.156  render           | Saved: '<HOME>\Blender_Addon\Depth_Renderer\dist\tmp-candidate53\viewprism-checks-8zjs99x0\viewprism-suite-1j2xywg4\viewprism-render-6r69g8v7\r.png'
+00:03.187  render           | Saved: '<HOME>\Blender_Addon\Depth_Renderer\dist\tmp-candidate53\viewprism-checks-8zjs99x0\viewprism-suite-1j2xywg4\viewprism-render-dnh1p7rf\r.png'
+00:03.218  render           | Saved: '<HOME>\Blender_Addon\Depth_Renderer\dist\tmp-candidate53\viewprism-checks-8zjs99x0\viewprism-suite-1j2xywg4\viewprism-render-g1u0ztp5\r.png'
+00:03.250  render           | Saved: '<HOME>\Blender_Addon\Depth_Renderer\dist\tmp-candidate53\viewprism-checks-8zjs99x0\viewprism-suite-1j2xywg4\viewprism-render-bi87vhy0\r.png'
+TEST t_camera_view pass
+VIEWPRISM_SUITE running t_repeat_and_leak
+Warning: 1 × Draw window and swap: 15.5531 ms, average: 15.55310000 ms
+Warning: 1 × Draw window and swap: 5.5986 ms, average: 5.59860000 ms
+Warning: 1 × Draw window and swap: 6.4970 ms, average: 6.49699999 ms
+Warning: 1 × Draw window and swap: 4.7875 ms, average: 4.78750000 ms
+Warning: 1 × Draw window and swap: 3.9023 ms, average: 3.90230000 ms
+Warning: 1 × Draw window and swap: 4.9249 ms, average: 4.92490000 ms
+Warning: 1 × Draw window and swap: 5.3577 ms, average: 5.35770000 ms
+Warning: 1 × Draw window and swap: 4.9850 ms, average: 4.98500000 ms
+Warning: 1 × Draw window and swap: 3.0122 ms, average: 3.01220000 ms
+Warning: 1 × Draw window and swap: 8.0049 ms, average: 8.00490000 ms
+Warning: 1 × Draw window and swap: 6.7237 ms, average: 6.72370000 ms
+Warning: 1 × Draw window and swap: 4.6857 ms, average: 4.68570000 ms
+Warning: 1 × Draw window and swap: 3.5985 ms, average: 3.59850000 ms
+Warning: 1 × Draw window and swap: 8.9200 ms, average: 8.92000000 ms
+Warning: 1 × Draw window and swap: 11.0043 ms, average: 11.00430000 ms
+Warning: 1 × Draw window and swap: 6.7011 ms, average: 6.70110000 ms
+Warning: 1 × Draw window and swap: 6.0946 ms, average: 6.09460000 ms
+Warning: 1 × Draw window and swap: 4.9660 ms, average: 4.96600000 ms
+Warning: 1 × Draw window and swap: 3.0497 ms, average: 3.04970000 ms
+Warning: 1 × Draw window and swap: 4.1018 ms, average: 4.10180000 ms
+Warning: 1 × Draw window and swap: 7.3789 ms, average: 7.37890000 ms
+Warning: 1 × Draw window and swap: 4.8879 ms, average: 4.88790000 ms
+Warning: 1 × Draw window and swap: 5.4436 ms, average: 5.44360000 ms
+Warning: 1 × Draw window and swap: 9.3301 ms, average: 9.33009999 ms
+Warning: 1 × Draw window and swap: 6.3271 ms, average: 6.32710000 ms
+Warning: 1 × Draw window and swap: 5.6591 ms, average: 5.65910000 ms
+Warning: 1 × Draw window and swap: 6.1835 ms, average: 6.18350000 ms
+Warning: 1 × Draw window and swap: 5.7790 ms, average: 5.77900000 ms
+Warning: 1 × Draw window and swap: 5.8511 ms, average: 5.85110000 ms
+Warning: 1 × Draw window and swap: 6.3330 ms, average: 6.33300000 ms
+Warning: 1 × Draw window and swap: 5.7469 ms, average: 5.74689999 ms
+Warning: 1 × Draw window and swap: 7.3099 ms, average: 7.30990000 ms
+Warning: 1 × Draw window and swap: 5.5087 ms, average: 5.50870000 ms
+Warning: 1 × Draw window and swap: 5.6197 ms, average: 5.61969999 ms
+Warning: 1 × Draw window and swap: 5.4712 ms, average: 5.47120001 ms
+Warning: 1 × Draw window and swap: 4.5668 ms, average: 4.56680000 ms
+Warning: 1 × Draw window and swap: 4.8571 ms, average: 4.85709999 ms
+Warning: 1 × Draw window and swap: 4.9180 ms, average: 4.91800001 ms
+Warning: 1 × Draw window and swap: 5.3036 ms, average: 5.30360000 ms
+Warning: 1 × Draw window and swap: 4.9460 ms, average: 4.94600000 ms
+MEM noredraw MB [1291, 1289, 1289, 1290, 1291, 1291, 1291, 1291, 1291, 1291, 1291, 1291, 1291, 1291, 1291, 1291, 1291, 1291, 1291, 1291]
+MEM redraw MB [1291, 1301, 1301, 1301, 1301, 1301, 1301, 1301, 1301, 1301, 1301, 1301, 1301, 1301, 1301, 1301, 1301, 1301, 1301, 1301, 1301, 1301, 1301, 1301, 1301, 1301, 1301, 1301, 1301, 1301, 1301, 1301, 1301, 1301, 1301, 1301, 1301, 1301, 1301, 1301]
+TEST t_repeat_and_leak pass
+VIEWPRISM_SUITE running t_fault_injection
+TEST t_fault_injection pass
+VIEWPRISM_SUITE running t_culling_and_tiles
+TEST t_culling_and_tiles pass
+VIEWPRISM_SUITE running t_sizes
+TEST t_sizes pass
+VIEWPRISM_SUITE running t_multi_area
+TEST t_multi_area pass
+VIEWPRISM_SUITE running t_precision
+TEST t_precision pass
+VIEWPRISM_SUITE running t_edit_mode
+TEST t_edit_mode pass
+VIEWPRISM_SUITE running t_operator_export
+Info: ViewPrism: Saved 8 files as gui_0001_* (240 × 135 px, 57 ms).
+Info: ViewPrism: Saved 8 files as gui_0002_* (240 × 135 px, 51 ms).
+Error: ViewPrism: Export As must be started from a 3D Viewport.
+Info: ViewPrism: Saved 8 files as anon_0001_* (240 × 135 px, 50 ms).
+TEST t_operator_export pass
+VIEWPRISM_SUITE running t_view_lost
+TEST t_view_lost pass
+VIEWPRISM_SUITE running t_preview_lifecycle
+TEST t_preview_lifecycle pass
+VIEWPRISM_SUITE running t_preview_debounce
+TEST t_preview_debounce pass
+VIEWPRISM_SUITE running t_preview_thumbnails
+TEST t_preview_thumbnails pass
+VIEWPRISM_SUITE running t_preview_stays_current
+TEST t_preview_stays_current pass
+VIEWPRISM_SUITE running t_planned_files
+Info: ViewPrism: Saved 8 files as plan_0001_* (240 × 67 px, 50 ms).
+TEST t_planned_files pass
+VIEWPRISM_SUITE running t_panel_states
+Info: ViewPrism: Saved 8 files as pan_0001_* (240 × 1080 px, 88 ms).
+TEST t_panel_states pass
+VIEWPRISM_SUITE running t_multi_window
+MW: window_new
+MW: window created
+MW: capture in second window
+Warning: 1 × Draw window: 2.1533 ms, average: 2.15330000 ms
+MW: window_close
+MW: closed
+MW: capture in the same tick as the close
+Warning: 1 × Draw window: 4.2578 ms, average: 4.25780000 ms
+MW: capture after the event loop ran
+MW: done
+TEST t_multi_window pass
+VIEWPRISM_SUITE running t_resource_guard
+Error: ViewPrism: a 240x67 capture and export needs about 0.0 GB of memory but only 0.0 GB can still be allocated; lower the resolution or close other programs
+Warning: ViewPrism: a 240x67 capture and export needs about 0.0 GB of memory but only 0.0 GB is free; it may be slow while the system pages
+Info: ViewPrism: Saved 8 files as lowmem_0001_* (240 × 67 px, 71 ms).
+TEST t_resource_guard pass
+VIEWPRISM_SUITE running t_reregister_clean
+TEST t_reregister_clean pass
+VIEWPRISM_SUITE pass
+00:10.125  blend            | Saved session recovery to "<HOME>\Blender_Addon\Depth_Renderer\dist\tmp-candidate53\viewprism-checks-8zjs99x0\viewprism-suite-1j2xywg4\quit.blend"
+
+Blender quit

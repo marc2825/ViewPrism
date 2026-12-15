@@ -51,6 +51,23 @@ keep `persist-credentials: false`, and never give `contents: write` to a job tha
 Never commit real credentials, personal paths or e-mail addresses, not even in tests: build test values
 at runtime (see `tests/pure/test_privacy_scan.py`) and run `python tools/privacy_scan.py` before pushing.
 
+## Sample scene and screenshots
+
+The installed-package test opens [the teaser scene](tests/viewprism.blend) and exports to a temporary folder.
+The fixture and images stay outside the extension ZIP. To rebuild the fixture, use Blender 4.5 LTS
+so that it opens on the oldest supported version. The first command replaces the tracked fixture.
+The next two regenerate the images from its camera using Blender 5.3 and the existing brand assets.
+
+```
+"<blender-4.5>" --background --factory-startup --disable-autoexec --python-exit-code 1 --python tools/make_sample.py
+python tools/screenshots.py --blender "<blender-5.3>"
+python tools/make_logo.py --card-only
+python tools/privacy_scan.py tests/viewprism.blend docs/images branding
+```
+
+Use a new or empty directory for `run_all_checks.py --out`. Without that option each run gets a
+separate directory under the evidence root.
+
 ## Releasing (maintainer)
 
 1. Update `version` in `viewprism/blender_manifest.toml` and `VERSION` in `viewprism/operators.py`,

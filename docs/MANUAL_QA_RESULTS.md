@@ -5,7 +5,7 @@ GUI suite also passes in CI on Linux with Blender 4.5.17 LTS, 5.0.1, 5.1.2, 5.2.
 OpenGL). Full environment list: [`QA_REPORT.md`](QA_REPORT.md).
 
 > **Blocker (recorded, not skipped):** the human hands-on pass below has not been done. It is tracked
-> in issue #9 together with the hardware that is not available (Windows + 4.5 with a GPU, macOS/Metal,
+> in issue #9 together with the hardware that is not available (macOS/Metal, Linux hardware drivers,
 > AMD/Intel GPUs). Until then, the "NOT TESTED (manual)" items stay open and no release is marked
 > stable.
 
@@ -35,9 +35,9 @@ person must still do are marked **NOT TESTED (manual)**.
 
 Detailed steps in Japanese: `docs/EXTENSION_SUBMISSION.ja.md` §2.
 
-1. Install `viewprism-0.3.1.zip` from the v0.3.1 GitHub release (Edit › Preferences › Get Extensions ›
+1. Install the candidate ZIP, then repeat with the published build (Edit › Preferences › Get Extensions ›
    Install from Disk) in Blender 4.5 or 5.3.
-2. Open a real project, then in N panel › ViewPrism check the per-pass rows:
+2. Check the [README scene](../tests/viewprism.blend) against the teaser, then open a real project and check the pass rows in the ViewPrism sidebar.
    - The checkboxes change the file summary and the Export button text.
    - The **eye** shows a pass large; the same eye hides it again; the four thumbnails stay in the lower
      left corner.
