@@ -112,6 +112,12 @@ NAMES_JA = {
         '{} のファイル形式が選ばれていません。そのパスの設定で PNG か EXR を選んでください。',
     'Select at least one pass to export.': 'エクスポートするパスを 1 つ以上選んでください。',
     'Choose an output folder.': '出力フォルダーを選んでください。',
+    'The output path is a file or a broken link. Choose a folder.':
+        '出力先がファイルまたはリンク切れのパスです。フォルダーを選んでください。',
+    'Choose an absolute folder or start the path with "//".':
+        '絶対パスでフォルダーを指定するか、パスを「//」から始めてください。',
+    'Export settings changed. Open Export As again.':
+        '出力設定が変更されました。「名前を付けてエクスポート」をもう一度開いてください。',
     'The .blend file is not saved, so "//" has no location. Save the file or choose a folder with Export As.':
         '.blend ファイルが未保存のため「//」の場所が決まりません。ファイルを保存するか、'
         '「名前を付けてエクスポート」でフォルダーを選んでください。',
@@ -263,7 +269,15 @@ MESSAGES_JA = [
      'エクスポートに使う 3D ビューポートが閉じられたか変更されました。もう一度エクスポートしてください'),
     (r'The 3D Viewport is too small', '3D ビューポートが小さすぎます'),
     (r'Camera view without an active camera', 'カメラビューですが、アクティブなカメラがありません'),
+    (r'Camera Frame supports perspective and orthographic cameras only',
+     'カメラフレームは透視投影と平行投影のカメラにのみ対応しています'),
+    (r'Cannot invert the camera transform\. Check the camera scale',
+     'カメラの逆行列を計算できません。カメラのスケールを確認してください'),
     # size, GPU
+    (r'Captured in tiles at the requested resolution to limit memory use',
+     'メモリ使用量を抑えるため、指定解像度を維持して分割描画しました'),
+    (r'Out of memory\. Lower the resolution or hide objects and try again',
+     'メモリが不足しています。解像度を下げるか、オブジェクトを非表示にして再試行してください'),
     (r'resolution (?P<w>\d+)x(?P<h>\d+) exceeds the maximum side of (?P<m>\d+) px',
      '解像度 {w}x{h} は 1 辺の上限 {m} px を超えています'),
     (r'resolution (?P<w>\d+)x(?P<h>\d+) exceeds the limit of (?P<m>[\d,]+) pixels',

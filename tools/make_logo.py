@@ -175,27 +175,43 @@ def listing_card():
     """1920 x 1080 featured image for store/listing pages, composed from the real assets."""
     wordmark = (OUT / 'viewprism-wordmark-dark.svg').as_uri()
     grid = (ROOT / 'docs' / 'images' / 'passes_grid.png').as_uri()
-    bullets = ['No camera, no compositor, scene untouched',
-               'Depth · Normal · Object ID · Mask from one GPU pass',
-               'Float EXR + PNG + metadata · Blender 4.5 LTS – 5.3']
+    bullets = ['Depth · Normal · Object ID · Mask',
+               'Export from any view without a camera',
+               'Float EXR · PNG · JSON metadata']
     items = ''.join(f'<li>{b}</li>' for b in bullets)
     return f'''<!doctype html><html><head><meta charset="utf-8"><style>
 html,body{{margin:0;width:1920px;height:1080px;overflow:hidden;
   background:radial-gradient(1200px 800px at 20% 10%,#2a3246,#11141c);font-family:{FONT};color:#eef2f9}}
-.wm{{position:absolute;left:110px;top:120px;width:1100px}}
-ul{{position:absolute;left:150px;top:570px;margin:0;padding:0;list-style:none;font-size:38px;line-height:1.9;color:#c9d1e0}}
+.wm{{position:absolute;left:84px;top:244px;width:1040px}}
+ul{{position:absolute;left:124px;top:560px;margin:0;padding:0;list-style:none;font-size:38px;line-height:1.95;color:#c9d1e0}}
 li::before{{content:"";display:inline-block;width:18px;height:18px;border-radius:5px;margin-right:26px;
   background:linear-gradient(135deg,#7d9bff,#b48cff,#ff8f70,#ffd166,#7ce6b0);vertical-align:middle}}
-.grid{{position:absolute;right:90px;top:250px;width:600px;border-radius:22px;
+.grid{{position:absolute;right:90px;top:50%;transform:translateY(-50%);width:870px;border-radius:22px;
   box-shadow:0 30px 80px rgba(0,0,0,.55)}}
 </style></head><body><img class="wm" src="{wordmark}"><ul>{items}</ul><img class="grid" src="{grid}"></body></html>'''
 
 
+def render_card(browser):
+    card = OUT / 'viewprism-featured-1920x1080.png'
+    with tempfile.TemporaryDirectory(prefix='viewprism-card-', ignore_cleanup_errors=True) as tmp:
+        page = pathlib.Path(tmp) / 'card.html'
+        page.write_text(listing_card(), encoding='utf-8')
+        subprocess.run([browser, '--headless', '--disable-gpu', '--hide-scrollbars', '--no-first-run',
+                        '--disable-background-networking', f'--user-data-dir={tmp}/profile',
+                        '--allow-file-access-from-files', '--window-size=1920,1080', f'--screenshot={card}',
+                        page.as_uri()], check=True, capture_output=True, timeout=60)
+    print('rendered', card.relative_to(ROOT))
+
+
 def main():
     ap = argparse.ArgumentParser()
+    ap.add_argument('--card-only', action='store_true', help='refresh the featured image after screenshots.py')
     ap.add_argument('--browser', default=r'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe')
     a = ap.parse_args()
     OUT.mkdir(exist_ok=True)
+    if a.card_only:
+        render_card(a.browser)
+        return
     files = {
         'viewprism-icon.svg': icon_svg(False),
         'viewprism-icon-small.svg': icon_svg(True),
@@ -215,13 +231,7 @@ def main():
     for theme in ('dark', 'light'):
         render(a.browser, OUT / f'viewprism-wordmark-{theme}.svg', OUT / f'viewprism-wordmark-{theme}.png',
                740, 200, scale=2)
-    page = pathlib.Path(tempfile.mkdtemp(prefix='viewprism-card-')) / 'card.html'
-    page.write_text(listing_card(), encoding='utf-8')
-    card = OUT / 'viewprism-featured-1920x1080.png'
-    subprocess.run([a.browser, '--headless', '--disable-gpu', '--hide-scrollbars', '--no-first-run',
-                    '--allow-file-access-from-files', '--window-size=1920,1080', f'--screenshot={card}',
-                    page.as_uri()], check=True, capture_output=True, timeout=60)
-    print('rendered', card.relative_to(ROOT))
+    render_card(a.browser)
 
 
 if __name__ == '__main__':

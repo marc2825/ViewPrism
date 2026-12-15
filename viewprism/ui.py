@@ -401,12 +401,8 @@ classes = (VIEWPRISM_MT_panel_menu, VIEWPRISM_PT_main, VIEWPRISM_PT_preview, VIE
 
 
 def register():
-    for c in classes:
-        bpy.utils.register_class(c)
     bpy.types.VIEW3D_MT_view.append(menu_func)
 
 
 def unregister():
     bpy.types.VIEW3D_MT_view.remove(menu_func)
-    for c in reversed(classes):
-        bpy.utils.unregister_class(c)

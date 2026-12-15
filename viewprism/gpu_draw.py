@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Single geometry pass on the GPU (Blender ``gpu`` module only; no bgl, no raw OpenGL).
 
-One draw of every item into two RGBA32F colour targets plus a DEPTH_COMPONENT32F
+One draw of every visible item per tile into two RGBA32F colour targets plus a DEPTH_COMPONENT32F
 depth target (multiple render targets). Because depth, normal, ID and coverage are
 written by the same fragment, the passes are pixel-aligned by construction.
 
@@ -10,7 +10,7 @@ written by the same fragment, the passes are pixel-aligned by construction.
 * target 1: (object_id, coverage, 0, 0)  id as float (exact up to 2**24)
 
 Visibility uses a remapped depth (log for perspective, linear for orthographic) written
-to gl_FragDepth; see projection.depth_mapping. All push constants fit in 128 bytes.
+to gl_FragDepth; see projection.depth_mapping. Per-object push constants use 64 bytes.
 """
 import numpy as np
 
@@ -18,6 +18,11 @@ _shader = None
 _targets = None              # reused render targets: (size, (tex_geom, tex_id, tex_depth), time of last use)
 KEEP_MAX_PIXELS = 2_100_000  # keep targets up to ~1080p between captures (avoids GPU allocation churn)
 IDLE_RELEASE = 30.0          # seconds without a capture before kept targets are freed
+
+
+class TargetAllocationError(RuntimeError):
+    """An offscreen target or readback buffer could not be allocated at this size."""
+
 
 _VERT = """
 void main()
@@ -36,7 +41,7 @@ void main()
   float det = dot(c0, x12);
   float s = (det < 0.0) ? -1.0 : 1.0;
   v_nor = s * (x12 * nor.x + x20 * nor.y + x01 * nor.z);
-  gl_Position = ProjectionMatrix * vec4(vpos, 1.0);
+  gl_Position = vp_view.projection * vec4(vpos, 1.0);
 }
 """
 
@@ -77,7 +82,9 @@ def shader():
     info.push_constant('VEC4', 'MVRow0')
     info.push_constant('VEC4', 'MVRow1')
     info.push_constant('VEC4', 'MVRow2')
-    info.push_constant('MAT4', 'ProjectionMatrix')
+    # Leave space for Blender's own push constants. Projection changes only per tile.
+    info.typedef_source("struct ViewPrismView { mat4 projection; };")
+    info.uniform_buf(0, 'ViewPrismView', 'vp_view')
     info.push_constant('VEC4', 'Params')        # (depth_near, depth_scale, depth_mode, object_id)
     info.vertex_in(0, 'VEC3', 'pos')
     info.vertex_in(1, 'VEC3', 'nor')
@@ -107,12 +114,13 @@ def release_targets():
 
 def _idle_release():
     import time
+    global _targets
     if _targets is None:
         return None
     left = IDLE_RELEASE - (time.monotonic() - _targets[2])
     if left > 0:
         return left
-    release_targets()
+    _targets = None  # returning None removes the timer. Never unregister it from its own callback.
     return None
 
 
@@ -146,8 +154,10 @@ def _get_targets(width, height):
 
 def free_resources():
     global _shader
-    release_targets()
-    _shader = None
+    try:
+        release_targets()
+    finally:
+        _shader = None
 
 
 def _as_array(buf):
@@ -165,30 +175,43 @@ def make_batches(meshes, sh):
     batches = {}
     while meshes:
         key, m = meshes.popitem()
-        batches[key] = batch_for_shader(sh, 'TRIS', {'pos': m.pos, 'nor': m.nor}, indices=m.tris)
+        # Blender exposes face_culling_set but no getter. Leave the caller's state alone.
+        # Both windings share the same vertices and normals. LESS rejects equal depths.
+        indices = np.concatenate((m.tris, m.tris[:, ::-1]))
+        batches[key] = batch_for_shader(sh, 'TRIS', {'pos': m.pos, 'nor': m.nor}, indices=indices)
+        del indices, m
     return batches
 
 
-def render(width, height, projection, items, modelviews, batches, depth_params, *, _after_draw=None):
+def render(width, height, projection, items, modelviews, batches, depth_params, *, geometry=True, _after_draw=None):
     """Draw `items`, each with its model-view matrix (N,4,4), and read back. Returns
     (geom (H,W,4) float32, ident (H,W,4) float32), top-left rows.
 
     GPU state (depth test/mask, blend, viewport, framebuffer) is restored on success and on
-    failure; face culling is left at Blender's default. ``_after_draw`` is a test seam (fault
+    failure. Face culling is never changed. ``_after_draw`` is a test seam (fault
     injection) called after drawing.
     """
     import gpu
-    from mathutils import Matrix
 
     sh = shader()
     mode, dnear, dscale = depth_params
-    fb, tex_geom, tex_id, tex_depth = _get_targets(width, height)
+    limit = gpu.capabilities.max_texture_size_get()
+    if max(width, height) > limit:
+        raise TargetAllocationError(f'GPU texture limit is {limit} pixels')
+    try:
+        fb, tex_geom, tex_id, tex_depth = _get_targets(width, height)
+    except (RuntimeError, MemoryError) as exc:
+        release_targets()
+        if 'GPU context' in str(exc):
+            raise
+        raise TargetAllocationError(str(exc) or 'out of GPU memory') from exc
     prev_depth_test = gpu.state.depth_test_get()
     prev_depth_mask = gpu.state.depth_mask_get()
     prev_blend = gpu.state.blend_get()
     prev_viewport = gpu.state.viewport_get()
-    proj = Matrix(projection.tolist())
     try:
+        # GLSL matrices in a uniform block are stored column-major.
+        proj = gpu.types.GPUUniformBuf(np.ascontiguousarray(projection.T, dtype=np.float32))
         with fb.bind():
             try:
                 fb.clear(color=(0.0, 0.0, 0.0, 0.0), depth=1.0)
@@ -196,10 +219,8 @@ def render(width, height, projection, items, modelviews, batches, depth_params, 
                 gpu.state.depth_test_set('LESS')
                 gpu.state.depth_mask_set(True)
                 gpu.state.blend_set('NONE')
-                # Blender has no getter for face culling, so it cannot be restored; NONE is its default.
-                gpu.state.face_culling_set('NONE')
                 sh.bind()
-                sh.uniform_float('ProjectionMatrix', proj)
+                sh.uniform_block('vp_view', proj)
                 uniform, mode = sh.uniform_float, float(mode)
                 for it, (row0, row1, row2, _) in zip(items, modelviews.tolist()):
                     uniform('MVRow0', row0)
@@ -212,16 +233,20 @@ def render(width, height, projection, items, modelviews, batches, depth_params, 
                 # Read all 4 channels (reading fewer channels is backend dependent: it failed on
                 # Vulkan) into flat 1-D buffers: Blender 4.5 exports the default (h, w, 4) Buffer
                 # through a non-contiguous buffer protocol, which NumPy cannot view.
-                buf_geom = gpu.types.Buffer('FLOAT', width * height * 4)
-                buf_id = gpu.types.Buffer('FLOAT', width * height * 4)
-                fb.read_color(0, 0, width, height, 4, 0, 'FLOAT', data=buf_geom)
+                try:
+                    buf_geom = gpu.types.Buffer('FLOAT', width * height * 4) if geometry else None
+                    buf_id = gpu.types.Buffer('FLOAT', width * height * 4)
+                except MemoryError as exc:
+                    raise TargetAllocationError('out of readback memory') from exc
+                if geometry:
+                    fb.read_color(0, 0, width, height, 4, 0, 'FLOAT', data=buf_geom)
                 fb.read_color(0, 0, width, height, 4, 1, 'FLOAT', data=buf_id)
             finally:
                 gpu.state.depth_test_set(prev_depth_test)
                 gpu.state.depth_mask_set(prev_depth_mask)
                 gpu.state.blend_set(prev_blend)
         # Views (no copy) flipped to top-left row order; the caller builds new output arrays.
-        geom = _as_array(buf_geom).reshape(height, width, 4)[::-1]
+        geom = _as_array(buf_geom).reshape(height, width, 4)[::-1] if geometry else None
         ident = _as_array(buf_id).reshape(height, width, 4)[::-1]
         return geom, ident
     except BaseException:

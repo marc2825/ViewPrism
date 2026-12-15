@@ -1,10 +1,43 @@
-# QA report — 2026-11-26 (issue #5)
+# QA report — 2026-12-16 (issues #5, #9, #20 and #21)
 
 What was verified, where, with which evidence, and what is **not** verified. Support claims in the
 README and the extension listing must not go beyond this page.
 
 Automated gates count only real results: exit code 0 **and** a result JSON with `status == "pass"`.
-Timeouts, missing results and skips are failures; "NOT TESTED" is never reported as PASS.
+Blender suites fail on timeouts, missing results and skipped cases. The pure suite reports
+platform-specific skips separately.
+
+## 0.3.2
+
+ViewPrism 0.3.2 was tested locally on Windows 11 with an RTX 3060 Ti, NVIDIA 610.88. Each row
+links to the output of `tools/run_all_checks.py`. The Blender package checks use a fresh user
+directory and a locally built ZIP for each version.
+
+| Blender | Backend | Pure | Independent harness | GUI | Build and package |
+|---|---|---|---|---|---|
+| [4.5.17 LTS](evidence/2026-12-16-v0.3.2-45/SUMMARY.md) | OpenGL | 113 passed, 4 skipped | passed | 28/28 | passed |
+| [5.3.1](evidence/2026-12-16-v0.3.2-53/SUMMARY.md) | Vulkan, OpenGL | 113 passed, 4 skipped | passed on each | 28/28 each | passed |
+
+- **Platform coverage.** Three symlink cases require symlink creation privileges on this Windows
+  host. A fourth uses a temporary path longer than MAX_PATH. Ubuntu 24.04 under WSL ran all 117 pure
+  tests with Python 3.12.3 and NumPy 1.26.4. This adds Linux filesystem coverage.
+  The hands-on checks remain open in [issue #9](https://github.com/marc2825/ViewPrism/issues/9).
+- **GPU correctness.** Front, back and disabled face culling were exercised with an injected target
+  allocation error. The four tiles matched an independent pixel-centre calculation across seams.
+  Moving the projection matrix to a uniform buffer cleared the push-constant warning. See the
+  [renderer decision](decisions/0001-renderer.md) for the memory and index-count trade-offs.
+- **Recovery.** Tests inject failed registration, unregistration, texture upload and GPU draw errors.
+  They check cleanup and re-entry. Both 5.3.1 backends completed 8K exports with tiling and sequential
+  encoding, then recovered from the simulated GPU failure. [Measurements](PERFORMANCE.md) include
+  timings and an independent Cycles pass comparison.
+- **Files.** Additional tests exercise file reservations, competing writers, Export As settings,
+  malformed PNG/EXR input, privacy scanning of saved workspace paths and preserving a previous ZIP
+  on a failed build. The ZIP audit checks the exact source bytes and license.
+- **Teaser.** The installed extension opened [the sample](../tests/viewprism.blend) without scripts or
+  external dependencies. The camera frame, seven foreground IDs, five generated instances and four
+  aligned 640 × 360 passes were verified from disk. The sample stays outside the extension ZIP.
+
+The earlier CI and local results below describe previous releases.
 
 ## 1. Environments
 
@@ -28,7 +61,6 @@ job summary and evidence artifact (section 6).
 
 | Configuration | Status | Closest coverage |
 |---|---|---|
-| Windows + Blender 4.5 LTS **with a GPU** | **NOT TESTED** | C6 (background), C1 (4.5 with a GPU on Linux) |
 | macOS / **Metal** (Apple Silicon or Intel) | **NOT TESTED** | manual `macOS probe` workflow: background checks only, informational |
 | **AMD** GPUs (any OS) | **NOT TESTED** | — |
 | **Intel** GPUs (any OS) | **NOT TESTED** | — |
@@ -40,8 +72,8 @@ and attach the sanitised `SUMMARY.md` / `stress.json`).
 
 ### Minimum version (reassessed)
 
-`blender_version_min` stays **4.5.0**. 4.5.17 LTS passes every gate with a GPU on Linux and the
-background gates on Windows. The 4.5-specific code paths (flat readback buffers, no framebuffer reuse
+`blender_version_min` stays **4.5.0**. 4.5.17 LTS passed the GUI and GPU tests on Windows with NVIDIA
+and in previous Linux CI runs with Mesa software OpenGL. The 4.5-specific code paths (flat readback buffers, no framebuffer reuse
 across window contexts, feature-guarded `filter_mode`) are exercised by C1 and C6. Older versions are
 not tested and the extension platform requires 4.2+ anyway; there is no evidence that would justify
 lowering the minimum.
@@ -181,8 +213,7 @@ for it (`t_large_scene_savings`, `t_resource_guard`, `t_preview_debounce`).
 
 Items of #20 and #21 that stay, with the reason:
 
-- *Face culling is not restored after a capture.* Blender has no function to read the current value.
-  It is left at `NONE`, Blender's default.
+- *Face culling.* The 0.3.1 renderer left this at `NONE`. The 0.3.2 renderer preserves the caller's mode.
 - *Thread pool for encoding.* The operator waits for it, and the workers never use `bpy`. With it, a 4K
   export of all passes takes 2.6 s instead of 5.1 s, and a 1080p export with the default settings
   0.24 s instead of 0.52 s.
@@ -200,8 +231,8 @@ Accepted as known, low impact:
 - A crash during an export can leave its hidden `.viewprism-tmp` file (harmless; it can be deleted).
   Its `.viewprism-lock` is reused after 15 minutes (since 0.3.0, #15); before, the number was skipped
   forever.
-- An output "folder" that is an existing file reports every file as `exists`. The local message is
-  correct.
+- In 0.3.1 an output folder pointing to a regular file reported each file as `exists`. The 0.3.2
+  operator checks the folder before starting the export.
 
 ## 5. Decisions left to the owner
 

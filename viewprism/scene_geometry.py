@@ -14,8 +14,8 @@ Visibility follows what the given 3D viewport shows (see docs/decisions/0001-ren
   nodes, shape keys, edit-mode edits). Curves (hair), point clouds, volumes and grease
   pencil are reported as unsupported.
 
-Nothing in the scene is modified: ``to_mesh()`` results are owned by the evaluated
-object and released immediately with ``to_mesh_clear()``.
+Read evaluated meshes directly. Temporary conversions of other surface types are
+owned by the evaluated object and released immediately with ``to_mesh_clear()``.
 """
 from collections import Counter
 
@@ -82,13 +82,15 @@ def _bounds(co):
     return np.array([c.min() for c in columns]), np.array([c.max() for c in columns])
 
 
-def extract_mesh(ob_eval, normal_mode='SHADED'):
-    """Evaluated object -> MeshData with per-corner positions/normals and triangle corner
-    indices (all float32/int32 NumPy). Returns None when there are no triangles."""
-    me = ob_eval.to_mesh()
+def extract_mesh(ob_eval, normal_mode='SHADED', *, guard=None):
+    """Copy only the arrays used by the GPU. Keep the edit-mode conversion for live edits."""
+    convert = ob_eval.type != 'MESH' or ob_eval.data.is_editmode
+    me = ob_eval.to_mesh() if convert else ob_eval.data
     try:
         if me is None:
             return None
+        if guard is not None:
+            guard.add(len(me.loops))
         ntri = len(me.loop_triangles)
         if ntri == 0:
             return None
@@ -96,6 +98,17 @@ def extract_mesh(ob_eval, normal_mode='SHADED'):
         co = np.empty(nv * 3, np.float32)
         me.vertices.foreach_get('co', co)
         corner_vert = _corner_vertices(me, nl)
+        co = co.reshape(-1, 3)
+        # A fully smooth mesh has one normal per vertex. Index the vertices directly instead
+        # of duplicating both arrays once per corner. Split/custom normals still use corners.
+        if normal_mode == 'SHADED' and nv < nl and getattr(me, 'normals_domain', '') == 'POINT':
+            nor = np.empty(nv * 3, np.float32)
+            me.vertex_normals.foreach_get('vector', nor)
+            if nl == 3 * len(me.polygons):
+                tris = corner_vert.reshape(-1, 3)
+            else:
+                tris = corner_vert[_triangles(me, ntri, nl)]
+            return MeshData(co, nor.reshape(-1, 3), tris, *_bounds(co))
         tris = _triangles(me, ntri, nl)
         if normal_mode == 'FLAT':
             npoly = len(me.polygons)
@@ -105,18 +118,19 @@ def extract_mesh(ob_eval, normal_mode='SHADED'):
             me.polygons.foreach_get('loop_total', totals)
             starts = np.empty(npoly, np.int32)
             me.polygons.foreach_get('loop_start', starts)
-            corner_poly = np.empty(nl, np.int64)
-            order = np.argsort(starts, kind='stable')
-            corner_poly[:] = np.repeat(order, totals[order])
-            nor = pn.reshape(-1, 3)[corner_poly]
+            faces = pn.reshape(-1, 3)
+            if np.any(starts[1:] < starts[:-1]):
+                order = np.argsort(starts, kind='stable')
+                faces, totals = faces[order], totals[order]
+            nor = np.repeat(faces, totals, axis=0)
         else:
             nor = np.empty(nl * 3, np.float32)
             me.corner_normals.foreach_get('vector', nor)
             nor = nor.reshape(-1, 3)
-        co = co.reshape(-1, 3)
         return MeshData(np.take(co, corner_vert, axis=0), np.ascontiguousarray(nor, np.float32), tris, *_bounds(co))
     finally:
-        ob_eval.to_mesh_clear()
+        if convert:
+            ob_eval.to_mesh_clear()
 
 
 def _type_visible(space, ob_type):
@@ -243,9 +257,10 @@ def collect(depsgraph, view_layer, space, *, normal_mode='SHADED', id_mode='OBJE
         mesh_key = (0 if ob_type == 'MESH' else ob.as_pointer(), data.as_pointer() if data is not None else 0, ob_type)
         if mesh_key not in meshes:
             if ob_type == 'MESH':
-                guard.add(len(data.loops))
+                guard.add(len(data.loops))  # before even copying the mesh
             try:
-                meshes[mesh_key] = extract_mesh(ob, normal_mode)
+                # Curves, text and metaballs only expose their corner count after conversion.
+                meshes[mesh_key] = extract_mesh(ob, normal_mode, guard=None if ob_type == 'MESH' else guard)
             except RuntimeError as exc:  # e.g. objects that cannot be converted
                 meshes[mesh_key] = None
                 failed.append(f'{ob.name}: {exc}')

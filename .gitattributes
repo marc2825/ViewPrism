@@ -5,3 +5,4 @@
 *.yml text eol=lf
 *.png binary
 *.exr binary
+*.blend binary

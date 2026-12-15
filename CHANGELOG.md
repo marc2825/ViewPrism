@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.3.2 — 2026-12-16 (pre-release)
+
+- Added [the teaser scene for Blender 4.5 LTS](https://github.com/marc2825/ViewPrism/blob/v0.3.2/tests/viewprism.blend).
+  Open it in camera view, select all four passes and use Camera Frame at 100% to reproduce
+  the [README images](https://github.com/marc2825/ViewPrism/blob/v0.3.2/README.md).
+- Reduced evaluated mesh copies, shared smooth vertices and skipped unneeded readbacks.
+  PNG and EXR writing use less scratch memory. Large captures can fall back to tiles at the
+  requested resolution and memory-constrained exports can encode one file at a time.
+- Moved projection data into a uniform buffer to reduce per-object push constants to 64 bytes.
+- Preserved the caller's GPU face culling state and rejected unsupported camera projections
+  and singular camera transforms. Cleaned up partial registration and preview upload failures.
+- Hardened output numbering, file reservations and Export As when a name, folder or overwrite
+  setting changes. Kept the output formats and metadata version unchanged.
+- Isolated Blender test profiles, protected existing check directories and kept the previous ZIP
+  intact on build failure. Added checks for package contents, malformed test images and personal
+  paths in the sample.
+
 ## 0.3.1 — 2026-12-16 (pre-release)
 
 Fixes and cleanup before the submission to extensions.blender.org. Files and metadata keep the same

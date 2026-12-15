@@ -9,6 +9,7 @@ measured. Results are written to <out>/stress.json (+ the Blender log).
 """
 import argparse
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -44,6 +45,7 @@ def main():
     out = (a.out or Path(tempfile.mkdtemp(prefix='viewprism-stress-'))).resolve()
     out.mkdir(parents=True, exist_ok=True)
     result = out / 'stress.json'
+    result.unlink(missing_ok=True)
     cmd = [a.blender, '--factory-startup', '--disable-autoexec']
     if a.gpu_backend:
         cmd += ['--gpu-backend', a.gpu_backend]
@@ -59,10 +61,14 @@ def main():
     stop = threading.Event()
     sampler = threading.Thread(target=sample_gpu, args=(stop, samples))
     sampler.start()
-    with (out / 'stress.log').open('w', encoding='utf-8') as fh:
-        code = subprocess.run(cmd, stdout=fh, stderr=subprocess.STDOUT, timeout=1800).returncode
-    stop.set()
-    sampler.join()
+    try:
+        with tempfile.TemporaryDirectory(prefix='viewprism-stress-') as tmp, (out / 'stress.log').open(
+                'w', encoding='utf-8') as fh:
+            env = dict(os.environ, BLENDER_USER_RESOURCES=str(Path(tmp) / 'user'), TEMP=tmp, TMP=tmp, TMPDIR=tmp)
+            code = subprocess.run(cmd, stdout=fh, stderr=subprocess.STDOUT, timeout=1800, env=env).returncode
+    finally:
+        stop.set()
+        sampler.join()
     data = json.loads(result.read_text(encoding='utf-8')) if result.exists() else dict(status='fail')
     if samples and base:
         data['gpu_memory_mb'] = dict(baseline=min(base), peak=max(samples), peak_over_baseline=max(samples) - min(base),

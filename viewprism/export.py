@@ -20,6 +20,7 @@ import json
 import os
 import re
 import secrets
+import stat
 import time
 from concurrent.futures import ThreadPoolExecutor
 
@@ -78,6 +79,9 @@ def output_items(passes):
     """passes: dict pass -> iterable of formats. Returns [(key, suffix, ext)] in a stable order.
     key is e.g. 'depth:PNG8'. Raises ExportError for unsupported formats or two PNG formats
     of the same pass (they would share a file name)."""
+    unknown = [p for p in passes if p not in FORMATS]
+    if unknown:
+        raise ExportError(f'unknown passes: {unknown}')
     items = []
     for p in FORMATS:
         fmts = list(passes.get(p, ()))
@@ -97,6 +101,14 @@ def file_names(stem, items, meta=True):
     if meta:
         names.append(('meta', f'{stem}_meta.json'))
     return names
+
+
+def _ensure_directory(directory):
+    try:
+        os.makedirs(directory, exist_ok=True)
+    except FileExistsError as exc:
+        # This error concerns the folder itself, not a collision with an exported pass.
+        raise NotADirectoryError(errno.ENOTDIR, 'output path is not a directory', directory) from exc
 
 
 def plan(directory, base, items, *, numbering='AUTO', overwrite=False, meta=True,
@@ -133,7 +145,7 @@ def plan(directory, base, items, *, numbering='AUTO', overwrite=False, meta=True
     if numbering != 'AUTO':
         raise ExportError(f'unknown numbering mode {numbering!r}')
     if reserve:
-        os.makedirs(directory, exist_ok=True)
+        _ensure_directory(directory)
     for n in range(max(1, int(start)), MAX_INDEX + 1):
         stem = f'{base}_{n:04d}'
         files = build(stem)
@@ -143,35 +155,57 @@ def plan(directory, base, items, *, numbering='AUTO', overwrite=False, meta=True
         if exists(lock):
             if not _lock_is_stale(lock):
                 continue                      # reserved by an export in progress
-            if reserve:
-                try:
-                    os.remove(lock)           # left by a crash; re-reserved exclusively below
-                except OSError:
-                    pass
+            if reserve and not _reclaim(lock):
+                continue
+        owner = None
         if reserve:
             try:
-                os.close(os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
+                with open(lock, 'xb') as stream:
+                    owner = os.fstat(stream.fileno())
             except FileExistsError:
                 continue                      # another export reserved this number just now
             if any(exists(p) for _k, _n, p in files):
-                release(dict(lock=lock))      # files appeared meanwhile: try the next number
+                release(dict(lock=lock, owner=owner))
                 continue
-        return dict(stem=stem, files=files, overwrite=False, lock=lock if reserve else None)
+        return dict(stem=stem, files=files, overwrite=False, lock=lock if reserve else None, owner=owner)
     raise ExportError('no free file number left')
 
 
 def _lock_is_stale(lock):
     try:
-        return time.time() - os.path.getmtime(lock) > STALE_LOCK_SECONDS
+        info = os.lstat(lock)
+        return (stat.S_ISREG(info.st_mode) and info.st_size == 0
+                and time.time() - info.st_mtime > STALE_LOCK_SECONDS)
     except OSError:
         return False
+
+
+def _reclaim(lock):
+    """Serialize stale-lock removal. A second exporter must not remove a fresh reservation."""
+    guard = lock + '.reclaim'
+    try:
+        with open(guard, 'xb') as stream:
+            owner = os.fstat(stream.fileno())
+    except OSError:
+        return False
+    try:
+        if not _lock_is_stale(lock):
+            return False
+        os.remove(lock)
+        return True
+    except OSError:
+        return False
+    finally:
+        release(dict(lock=guard, owner=owner))
 
 
 def release(the_plan):
     lock = the_plan.get('lock')
     if lock:
         try:
-            os.remove(lock)
+            current = os.lstat(lock)
+            if current.st_size == 0 and os.path.samestat(current, the_plan['owner']):
+                os.remove(lock)
         except OSError:
             pass
 
@@ -179,7 +213,7 @@ def release(the_plan):
 def _inside(directory, path):
     d = os.path.realpath(directory)
     p = os.path.realpath(path)
-    return os.path.commonpath([d, p]) == d and os.path.dirname(p) == d
+    return os.path.dirname(p) == d
 
 
 def _temp_name(name):
@@ -242,7 +276,7 @@ def _publish_via_placeholder(tmp, path, _before_replace=None):
     except BaseException:
         try:
             now = os.lstat(path)
-            if (now.st_dev, now.st_ino) == (mine.st_dev, mine.st_ino):
+            if (now.st_dev, now.st_ino) == (mine.st_dev, mine.st_ino) and now.st_size == 0:
                 os.remove(path)               # our own empty placeholder
         except OSError:
             pass
@@ -264,8 +298,10 @@ def atomic_write(path, data, *, overwrite=False, _before_publish=None):
     if not _inside(directory, path):
         raise ExportError('refusing to write outside the output directory')
     tmp = os.path.join(directory, f'.{os.path.basename(path)}.{secrets.token_hex(4)}{TMP_SUFFIX}')
+    # Only clean up a file we actually created. An exclusive-open collision belongs to another writer.
+    stream = open(tmp, 'xb')
     try:
-        with open(tmp, 'xb') as fh:
+        with stream as fh:
             fh.write(data)
             fh.flush()
             os.fsync(fh.fileno())
@@ -290,6 +326,7 @@ _MESSAGES = {
     'not_found': 'the folder does not exist or was removed',
     'bad_path': 'the output path is not a usable folder',
     'no_space': 'not enough disk space',
+    'no_memory': 'not enough memory to encode the image',
     'id_overflow': 'object id too large for this format',
     'encode_failed': 'the image could not be encoded',
     'export_failed': 'the file could not be exported',
@@ -299,6 +336,8 @@ _MESSAGES = {
 
 
 def error_code(exc):
+    if isinstance(exc, MemoryError):
+        return 'no_memory'
     if isinstance(exc, (CollisionError, FileExistsError)):
         return 'exists'
     if isinstance(exc, IdOverflowError):
@@ -377,7 +416,7 @@ def write_batch(the_plan, producers, workers=4):
     directory = os.path.dirname(the_plan['files'][0][2]) if the_plan['files'] else None
     if directory:
         try:
-            os.makedirs(directory, exist_ok=True)
+            _ensure_directory(directory)
         except OSError as exc:
             return dict(written=[], failed=[Failure(n, exc) for _k, n, _p in the_plan['files']])
 

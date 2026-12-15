@@ -65,12 +65,12 @@ def producers(result, options):
                                            empty=info['empty'], near_white=bool(depth_opt['near_white']),
                                            background_value=bg_value,
                                            note='display encoding; use the EXR for measurements')
-                prods[f'depth:{fmt}'] = (lambda bits=bits, args=args: png.encode(
-                    encode.quantize_depth(depth, mask, bits, *args)[0]))
+                prods[f'depth:{fmt}'] = (lambda bits=bits, args=args, info=info: png.encode(
+                    encode.quantize_depth(depth, mask, bits, *args, _range=info)[0]))
             else:
                 enc['depth']['exr'] = dict(channels={'Z': 'depth (NaN = background)', 'A': 'mask 0/1'},
                                            type='FLOAT', compression=exr_comp)
-                prods['depth:EXR'] = (lambda: exr.encode({'Z': depth.astype(np.float32),
+                prods['depth:EXR'] = (lambda: exr.encode({'Z': depth.astype(np.float32, copy=False),
                                                           'A': mask.astype(np.float32)}, exr_comp))
 
     if outputs.get('normal'):
@@ -86,15 +86,14 @@ def producers(result, options):
                 sx, sy = ('-' if fx else '', '-' if fy else '')
                 enc['normal']['png'] = dict(bit_depth=bits, mapping=f'rgb = ({sx}n.x, {sy}n.y, n.z) * 0.5 + 0.5',
                                             flip_x=fx, flip_y=fy, background_rgb=list(bg), colour_management='none')
-                sign = np.array([-1 if fx else 1, -1 if fy else 1, 1], np.float32)
-                prods[f'normal:{fmt}'] = (lambda bits=bits, bg=bg, sign=sign, flip=(fx or fy): png.encode(
-                    encode.quantize_normal(normal * sign if flip else normal, mask, bits, bg)))
+                prods[f'normal:{fmt}'] = (lambda bits=bits, bg=bg, fx=fx, fy=fy: png.encode(
+                    encode.quantize_normal(normal, mask, bits, bg, flip_x=fx, flip_y=fy)))
             else:
                 enc['normal']['exr'] = dict(channels={'R': 'n.x', 'G': 'n.y', 'B': 'n.z', 'A': 'mask 0/1'},
                                             type='FLOAT', signed=True, compression=exr_comp)
                 prods['normal:EXR'] = (lambda: exr.encode(
-                    {'R': normal[..., 0].astype(np.float32), 'G': normal[..., 1].astype(np.float32),
-                     'B': normal[..., 2].astype(np.float32), 'A': mask.astype(np.float32)}, exr_comp))
+                    {'R': normal[..., 0], 'G': normal[..., 1], 'B': normal[..., 2],
+                     'A': mask.astype(np.float32)}, exr_comp))
 
     if outputs.get('object_id'):
         ids = _required(result, 'object_id')
@@ -106,7 +105,7 @@ def producers(result, options):
                 prods['object_id:PNG16'] = (lambda: png.encode(encode.encode_id_u16(ids)))
             else:
                 enc['object_id']['exr'] = dict(channels={'id': 'object id'}, type='UINT', compression=exr_comp)
-                prods['object_id:EXR'] = (lambda: exr.encode({'id': ids.astype(np.uint32)}, exr_comp))
+                prods['object_id:EXR'] = (lambda: exr.encode({'id': ids.astype(np.uint32, copy=False)}, exr_comp))
 
     if outputs.get('mask'):
         mask = _mask(result)
@@ -194,8 +193,9 @@ def export_capture(result, options, directory, *, exists=None):
         files = {k: n for k, n, _p in the_plan['files']}
         data_files = [f for f in the_plan['files'] if f[0] != 'meta']
         meta_files = [f for f in the_plan['files'] if f[0] == 'meta']
-        status = export.write_batch(dict(the_plan, files=data_files), prods) if data_files \
-            else dict(written=[], failed=[])
+        # Under memory pressure only one compressor and its output buffer should be live.
+        workers = 1 if result.get('low_memory') else 4
+        status = export.write_batch(dict(the_plan, files=data_files), prods, workers=workers)
         if meta_files:
             # Written last so it lists exactly the files that were written and those that failed.
             ok = set(status['written'])

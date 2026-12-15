@@ -1,9 +1,8 @@
 # ADR 0001 — Capture renderer: one custom GPU geometry pass (method A)
 
 - Status: accepted (2026-11-26)
-- Verified on: Blender 5.3.0, Windows 11, NVIDIA RTX 3060 Ti (driver 610.88), Vulkan and OpenGL 4.6 backends;
-  Blender 4.5.17 LTS and 5.3.0 on Linux with Mesa llvmpipe OpenGL (CI)
-- Not verified: Blender 5.0–5.2, Blender 4.5 on Windows/macOS, Metal, AMD/Intel GPUs
+- Local GPU checks include 4.5.17 LTS on Windows (OpenGL) and 5.3.1 (Vulkan and OpenGL) on an RTX 3060 Ti.
+- [QA report](../QA_REPORT.md) covers platform gaps and previous Linux CI runs on 4.5 LTS and 5.0–5.3.
 
 ## Context
 
@@ -57,7 +56,8 @@ PoC measurements (Blender 5.3.0, RTX 3060 Ti):
 
 ## Decision
 
-**Method A**: one draw of all visible evaluated geometry into an MRT framebuffer.
+**Method A** draws visible evaluated geometry into a multiple render target (MRT) framebuffer.
+The default is one full frame. Tiled rendering repeats the same pass per tile.
 
 - Target 0 = (n.x, n.y, n.z, −z_view), target 1 = (id, coverage, 0, 0). Every pass comes from the same
   fragment, so depth, normal, id and mask are pixel-aligned by construction, with one coverage test
@@ -82,7 +82,9 @@ PoC measurements (Blender 5.3.0, RTX 3060 Ti):
   instances). PoC showed that objects in an eye-hidden collection **are** present in the depsgraph, so
   this check is required. It also covers local view and per-viewport local collections.
 - the viewport's object-type filters; objects displayed as Wire/Bounds are skipped (with a warning)
-- `to_mesh()` / `to_mesh_clear()` on evaluated objects (modifiers, geometry nodes, edit-mode edits)
+- Direct read of evaluated mesh data, with paired `to_mesh()` / `to_mesh_clear()` for edit meshes and
+  other surface types. Point-domain smooth normals share vertex positions and indices. Split and
+  custom normals retain the corner path.
 - meshes cached per capture by the pointer of the evaluated mesh data (since v0.3.1): linked duplicates
   and instances share it, an object with modifiers or shape keys of its own has its own. The object
   pointer is not used for meshes, because geometry-nodes instances get a few alternating temporary
@@ -116,6 +118,22 @@ PoC measurements (Blender 5.3.0, RTX 3060 Ti):
   through a non-contiguous buffer protocol that NumPy cannot view.
 - GPU state (depth test/mask, blend, viewport, framebuffer) is restored on success and on failure
   (fault-injection test).
+
+### Resource changes in 0.3.2
+
+- A uniform buffer holds the projection matrix once per frame or tile. The three model-view rows and
+  depth/ID parameters now take 64 bytes of per-object push constants. This removed the 144-byte
+  warning in the 5.3.1 test runs.
+- Blender exposes [face_culling_set](https://docs.blender.org/api/5.3/gpu.state.html) without a getter.
+  To preserve the caller's mode, the renderer submits both triangle windings with shared vertices
+  and normals. This doubles the index count and can cost GPU time in geometry-heavy scenes.
+- A target allocation error above 512 px on the longest side triggers one retry using tiles of at
+  most 2048 px per side. A RAM warning with more than 8,388,608 pixels selects tiles immediately.
+  Only the X and Y projection rows change. The Z mapping, object IDs and output resolution stay
+  fixed. Rasterisation at edges can vary slightly due to floating-point rounding. Tiles reuse the
+  uploaded meshes and reject off-tile bounds before drawing.
+- The final CPU arrays and GPU batches must fit. The hard memory guard still applies. An allocation
+  error during the retry propagates to the operator. Tiling cannot recover a device or process crash.
 
 ## Consequences
 

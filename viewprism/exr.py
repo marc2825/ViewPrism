@@ -63,12 +63,12 @@ def encode(channels, compression='ZIP'):
             raise ExrError('all channels must have the same shape')
         if a.dtype.kind == 'f':
             types.append(FLOAT)
-            arrays.append(np.ascontiguousarray(a, dtype='<f4'))
+            arrays.append(np.asarray(a, dtype='<f4'))
         elif a.dtype.kind in 'ub':
             if a.dtype.kind == 'u' and a.dtype.itemsize > 4:
                 raise ExrError('UINT channels are limited to 32 bits')
             types.append(UINT)
-            arrays.append(np.ascontiguousarray(a, dtype='<u4'))
+            arrays.append(np.asarray(a, dtype='<u4'))
         else:
             raise ExrError(f'channel {nm!r}: unsupported dtype {a.dtype}')
     h, w = shape
@@ -93,7 +93,9 @@ def encode(channels, compression='ZIP'):
     blocks = []
     for b in range(nblocks):
         y0 = b * lpb
-        raw = np.concatenate([a[y0:y0 + lpb].view(np.uint8).reshape(-1, w * 4) for a in arrays], axis=1).tobytes()
+        # Pack strided channels (e.g. RGB slices) directly into the scanline block. Viewing
+        # as 32-bit words keeps signed floats, NaN payloads and UINT IDs bit-exact.
+        raw = np.concatenate([a[y0:y0 + lpb].view('<u4') for a in arrays], axis=1).tobytes()
         if comp == NO_COMPRESSION:
             payload = raw
         else:

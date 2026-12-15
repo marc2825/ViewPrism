@@ -27,6 +27,42 @@ def rules(text):
 
 
 class Detects(unittest.TestCase):
+    def test_check_runner_never_deletes_existing_output(self):
+        from pathlib import Path
+        import subprocess
+        import run_all_checks as checks
+        with tempfile.TemporaryDirectory() as d:
+            sentinel = Path(d) / 'keep.txt'
+            sentinel.write_text('keep', encoding='utf-8')
+            proc = subprocess.run([sys.executable, checks.__file__, '--blender', 'unused',
+                                   '--out', d, '--steps', 'build'], capture_output=True)
+            self.assertEqual(proc.returncode, 2)
+            self.assertIn(b'empty --out', proc.stderr)
+            self.assertEqual(sentinel.read_text(encoding='utf-8'), 'keep')
+
+    def test_blend_browser_paths_and_compression(self):
+        path = 'C:' + BS + 'Users' + BS + 'tester' + BS + 'Documents'
+        data = b'BLENDER-v405\0\xff' + path.encode() + b'\0'
+        self.assertTrue(any('Windows user path' in s for s in ps.scan_bytes(data, 'sample.blend')))
+        self.assertTrue(ps.scan_bytes(b'compressed', 'sample.blend'))
+        self.assertEqual(ps.scan_bytes(b'BLENDER-v405\0//\0', 'sample.blend'), [])
+
+    def test_build_failure_keeps_previous_package(self):
+        from pathlib import Path
+        import subprocess
+        import build_extension as builder
+        import re
+        version = re.search(r'^version = "([^"]+)"', (builder.SRC / 'blender_manifest.toml').read_text(
+            encoding='utf-8'), re.M).group(1)
+        with tempfile.TemporaryDirectory() as d:
+            previous = Path(d) / f'viewprism-{version}.zip'
+            previous.write_bytes(b'keep')
+            proc = subprocess.run([sys.executable, builder.__file__, '--blender', sys.executable, '--out', d],
+                                  capture_output=True)
+            self.assertNotEqual(proc.returncode, 0)
+            self.assertIn(b'BUILD FAIL', proc.stdout)
+            self.assertEqual(previous.read_bytes(), b'keep')
+
     def test_emails_any_provider(self):
         for addr in ('someone' + AT + 'mail.' + 'jp', 'first.last+tag' + AT + 'corp-mail.' + 'co.uk'):
             self.assertIn('email address', rules(f'contact {addr} please'), addr)

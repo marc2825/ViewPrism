@@ -74,6 +74,30 @@ class Guard(unittest.TestCase):
 
 
 class ChunkedEncoders(unittest.TestCase):
+    def test_low_memory_export_reuses_depth_range_and_encodes_serially(self):
+        from viewprism import writer, export
+        import tempfile
+        depth = rng.random((52, 35), dtype=np.float32)
+        normal = rng.uniform(-1, 1, (*depth.shape, 3)).astype(np.float32)
+        mask = depth > .2
+        result = dict(depth=depth, mask=mask, normal=normal, low_memory=True)
+        options = writer.default_options()
+        options['outputs']['normal'] = ['PNG16', 'EXR']
+        options['normal'].update(flip_x=True, flip_y=True)
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(E, 'CHUNK_PIXELS', 64), \
+                mock.patch.object(E, 'depth_range', wraps=E.depth_range) as ranges, \
+                mock.patch.object(export, 'ThreadPoolExecutor', side_effect=AssertionError('parallel export')):
+            status = writer.export_capture(result, options, folder)
+            self.assertFalse(status['failed'])
+            self.assertEqual(ranges.call_count, 1)
+            with open(os.path.join(folder, status['files']['normal:PNG16']), 'rb') as stream:
+                actual = decode_png(stream.read())[0]
+            expected = E.normal_to_rgb(normal * [-1, -1, 1], mask, dtype=np.float64)
+            np.testing.assert_array_equal(actual, E.quantize(expected, 16))
+            with open(os.path.join(folder, status['files']['normal:EXR']), 'rb') as stream:
+                channels = decode_exr(stream.read())[0]
+            np.testing.assert_array_equal(np.stack([channels[c] for c in 'RGB'], axis=2), normal)
+
     def _depth_cases(self):
         d = rng.uniform(0.5, 40.0, size=(37, 23)).astype(np.float32)
         m = rng.random((37, 23)) > 0.3

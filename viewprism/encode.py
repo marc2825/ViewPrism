@@ -31,13 +31,19 @@ def depth_range(depth, mask, mode='AUTO', near=None, far=None):
     defined, which flips the ramp) but near == far or non-finite values are errors.
     """
     mask = np.asarray(mask, dtype=bool)
-    fg = np.asarray(depth)[mask]
-    fg = fg[np.isfinite(fg)]
-    empty = fg.size == 0
+    depth = np.asarray(depth)
+    if depth.shape != mask.shape:
+        raise EncodeError('depth/mask shape mismatch')
+    # A boolean validity map avoids two full-size float copies for dense images.
+    valid = np.isfinite(depth)
+    valid &= mask
+    empty = not valid.any()
     if mode == 'AUTO':
         if empty:
             return dict(mode=mode, lo=None, hi=None, flat=False, empty=True)
-        lo, hi = float(fg.min()), float(fg.max())
+        initial = depth.flat[valid.argmax()]
+        lo = float(np.min(depth, where=valid, initial=initial))
+        hi = float(np.max(depth, where=valid, initial=initial))
         return dict(mode=mode, lo=lo, hi=hi, flat=(hi - lo) <= 0.0, empty=False)
     if mode == 'FIXED':
         if near is None or far is None or not (math.isfinite(near) and math.isfinite(far)):
@@ -81,7 +87,7 @@ def normalize_depth(depth, mask, mode='AUTO', near=None, far=None, near_white=Tr
     info = dict(_range) if _range is not None else depth_range(depth, mask, mode, near, far)
     bg = background_value(background, near_white)
     valid = mask & np.isfinite(depth)
-    info['invalid_foreground'] = int((mask & ~np.isfinite(depth)).sum())
+    info['invalid_foreground'] = int(np.count_nonzero(mask) - np.count_nonzero(valid))
     if info['empty']:
         out = np.full(depth.shape, bg, dtype=dtype)
     elif info['flat']:
@@ -121,7 +127,7 @@ def quantize(img01, bits):
     return q.astype(np.uint8 if bits == 8 else np.uint16)
 
 
-def quantize_normal(normal, mask, bits, background=(0.0, 0.0, 0.0)):
+def quantize_normal(normal, mask, bits, background=(0.0, 0.0, 0.0), *, flip_x=False, flip_y=False):
     """Exact, fast equivalent of quantize(normal_to_rgb(...), bits).
 
     round((n * 0.5 + 0.5) * M) == floor(n * M/2 + (M + 1)/2) and, for float32 n, the product
@@ -138,6 +144,10 @@ def quantize_normal(normal, mask, bits, background=(0.0, 0.0, 0.0)):
     rows = max(1, CHUNK_PIXELS // max(1, normal.shape[1]))      # bounded float64 temporaries
     for y0 in range(0, normal.shape[0], rows):
         q = normal[y0:y0 + rows].astype(np.float64)
+        if flip_x:
+            q[..., 0] *= -1
+        if flip_y:
+            q[..., 1] *= -1
         q *= maxv / 2.0
         q += (maxv + 1) / 2.0
         np.floor(q, out=q)
@@ -148,7 +158,8 @@ def quantize_normal(normal, mask, bits, background=(0.0, 0.0, 0.0)):
     return out
 
 
-def quantize_depth(depth, mask, bits, mode='AUTO', near=None, far=None, near_white=True, background='FAR'):
+def quantize_depth(depth, mask, bits, mode='AUTO', near=None, far=None, near_white=True, background='FAR',
+                   *, _range=None):
     """Chunked, bit-identical equivalent of quantize(normalize_depth(..., dtype=float64), bits).
 
     The display range is resolved once for the whole image; each chunk then uses exactly the same
@@ -160,23 +171,25 @@ def quantize_depth(depth, mask, bits, mode='AUTO', near=None, far=None, near_whi
     mask = np.asarray(mask, dtype=bool)
     if depth.shape != mask.shape or depth.ndim != 2:
         raise EncodeError('depth/mask must be 2-D arrays of the same shape')
-    full = depth_range(depth, mask, mode, near, far)
+    full = _range if _range is not None else depth_range(depth, mask, mode, near, far)
     out = np.empty(depth.shape, dtype=np.uint8 if bits == 8 else np.uint16)
     rows = max(1, CHUNK_PIXELS // max(1, depth.shape[1]))
     info = None
+    invalid = 0
     for y0 in range(0, depth.shape[0], rows):
         img, part = normalize_depth(depth[y0:y0 + rows], mask[y0:y0 + rows], mode, near, far, near_white,
                                     background, dtype=np.float64, _range=full)
         out[y0:y0 + rows] = quantize(img, bits)
         info = info or part
+        invalid += part['invalid_foreground']
     if info is None:                                   # zero-height image
         _img, info = normalize_depth(depth, mask, mode, near, far, near_white, background, _range=full)
-    info['invalid_foreground'] = int((mask & ~np.isfinite(depth)).sum())
+    info['invalid_foreground'] = invalid
     return out, info
 
 
 def mask_to_u8(mask):
-    return np.where(np.asarray(mask, dtype=bool), 255, 0).astype(np.uint8)
+    return np.multiply(np.asarray(mask, dtype=bool), 255, dtype=np.uint8)
 
 
 def encode_id_u16(ids):

@@ -14,36 +14,51 @@ def _load():
     return [i18n, props, operators, preview, ui]
 
 
+def _cleanup(callback, *args):
+    """Report a broken Blender handle without leaving the remaining registrations behind."""
+    try:
+        callback(*args)
+    except Exception:
+        import traceback
+        traceback.print_exc()
+
+
 def _unregister(modules):
-    """Unregister in reverse order. A failure is printed and does not keep the rest registered."""
+    import bpy
+    from . import gpu_draw
     for m in reversed(modules):
-        try:
-            m.unregister()
-        except Exception:
-            import traceback
-            traceback.print_exc()
+        if hasattr(m, 'unregister'):
+            _cleanup(m.unregister)
+        # Class registration can fail halfway through a module.
+        for cls in reversed(getattr(m, 'classes', ())):
+            if cls.is_registered:
+                _cleanup(bpy.utils.unregister_class, cls)
+    _cleanup(gpu_draw.free_resources)
 
 
 def register():
     global _modules
+    if _modules:
+        return
+    import bpy
+    from . import capture
     mods = _load()
     done = []
     try:
         for m in mods:
-            m.register()
             done.append(m)
+            for cls in getattr(m, 'classes', ()):
+                bpy.utils.register_class(cls)
+            if hasattr(m, 'register'):
+                m.register()
+        capture.remember_windows(bpy.context)
     except Exception:
         _unregister(done)
         raise
     _modules = mods
-    import bpy
-    from . import capture
-    capture.remember_windows(bpy.context)
 
 
 def unregister():
     global _modules
-    from . import gpu_draw
     _unregister(_modules)
     _modules = []
-    gpu_draw.free_resources()

@@ -1,7 +1,7 @@
 # Test matrix
 
 All suites gate on real results: a suite passes only with exit code 0 **and** a result JSON with
-`status == "pass"`. Timeouts, missing results and skips count as failures. Expected values come from
+`status == "pass"`. Blender suite timeouts, missing results and skipped cases count as failures. Platform skips in the pure suite are reported separately. Expected values come from
 analytic geometry or from Blender's own functions, never from ViewPrism output.
 
 Run everything (stores sanitised evidence in `docs/evidence/<date>/`):
@@ -16,19 +16,26 @@ Full report with untested configurations and reproduction commands: [`QA_REPORT.
 
 | Environment | Pure | Harness bg | Harness GPU | GUI suite | Build | Package | Stress / bench |
 |---|---|---|---|---|---|---|---|
+| 0.3.2, Ubuntu 24.04 under WSL, Python 3.12.3 | 117 PASS | — | — | — | — | — | — |
+| 0.3.2, Windows 11, RTX 3060 Ti, **4.5.17 LTS OpenGL** | 113 PASS, 4 skipped | PASS | PASS | 28/28 PASS | PASS | PASS | — |
+| 0.3.2, same system, **5.3.1 Vulkan** | 113 PASS, 4 skipped | PASS | PASS | 28/28 PASS | PASS | PASS | [measurements](PERFORMANCE.md) |
+| 0.3.2, same system, **5.3.1 OpenGL** | (same) | PASS | PASS | 28/28 PASS | — | — | — |
 | v0.3.1: Windows 11, Blender 5.3.1, RTX 3060 Ti, **Vulkan** | 106 PASS | PASS | PASS | 27/27 PASS | PASS | PASS | stress PASS |
 | v0.3.1: the same, **OpenGL 4.6** | (same) | PASS | PASS | 27/27 PASS | — | — | stress PASS |
 | Windows 11, Blender 5.3.0, RTX 3060 Ti, **Vulkan** | 100 PASS | PASS | PASS | 26/26 PASS | PASS | PASS | done |
 | Windows 11, Blender 5.3.0, RTX 3060 Ti, **OpenGL 4.6** | (same) | PASS | PASS | 26/26 PASS | — | — | stress done |
-| CI: Ubuntu, Blender **4.5.17 LTS**, 5.0.1, 5.1.2, 5.2.5, 5.3.0; Mesa llvmpipe **OpenGL 4.5** (software) | PASS | PASS | PASS | 26/26 PASS | PASS | PASS | — |
+| CI: Ubuntu, Blender **4.5.17 LTS**, 5.0.1, 5.1.2, 5.2.5, 5.3.0; Mesa llvmpipe **OpenGL 4.5** (software) | 106 PASS | PASS | PASS | 27/27 PASS | PASS | PASS | — |
 | CI: Windows Server, Blender **4.5.17 LTS** and 5.3.0, no GPU | PASS | PASS | NOT RUN (no GPU) | NOT RUN (no GPU) | PASS | — | — |
 | CI: pure tests on Windows + Ubuntu, Python 3.11 / 3.13 (NumPy from PyPI, hashed) | PASS | | | | | | |
 | CI: secrets (gitleaks all refs + canary) and privacy scan (tree + history) | PASS | | | | | | |
-| Windows + Blender 4.5 **with a GPU**; macOS / Metal; AMD / Intel GPUs; Linux hardware drivers | **NOT TESTED** (issue #9) | | | | | | |
+| macOS / Metal; AMD / Intel GPUs; Linux hardware drivers | **NOT TESTED** (issue #9) | | | | | | |
 
-Rows without a version are v0.3.0 results; v0.3.1 has not been through CI yet.
+The CI rows are v0.3.1 (PR #22); the two rows for Blender 5.3.0 on Windows with a GPU are v0.3.0.
 
-Evidence: local Windows runs of [v0.3.1](evidence/2026-12-16-v0.3.1/SUMMARY.md), [v0.3.0](evidence/2026-11-27-v0.3.0/SUMMARY.md)
+Local evidence for 0.3.2 covers [4.5.17](evidence/2026-12-16-v0.3.2-45/SUMMARY.md) and
+[5.3.1](evidence/2026-12-16-v0.3.2-53/SUMMARY.md).
+
+Earlier local Windows runs of [v0.3.1](evidence/2026-12-16-v0.3.1/SUMMARY.md), [v0.3.0](evidence/2026-11-27-v0.3.0/SUMMARY.md)
 and [v0.2.0](evidence/2026-11-27/SUMMARY.md); CI runs of the
 PR that closed issue #5 in [`docs/evidence/ci-2026-11-26/`](evidence/ci-2026-11-26/). Every CI run uploads its
 evidence as an artifact (`.github/workflows/ci.yml`).
@@ -73,6 +80,8 @@ evidence as an artifact (`.github/workflows/ci.yml`).
 | translations | `test_i18n.*` (every label, tooltip and message has Japanese with the same placeholders; no add-on string in Blender's default context) |
 | privacy: scanner + evidence sanitiser | `test_privacy_scan.*` (synthetic e-mails/paths/tokens, masking, PNG metadata strip, 8.3 short home path) |
 | export safety: dangling symlinks | `test_export_safety.NoClobber.*` (run on Linux/Windows CI, where symlinks are permitted) |
+| GPU culling and tiled retry | `t_culling_and_tiles` (front, back and disabled culling, forced failure, analytic coverage on an odd-sized image) |
+| README scene from installed ZIP | `package_suite.check_sample` (camera frame, five instances, four 640 × 360 passes) |
 | GPU: retry after GPU failure | `t_fault_injection` (exception after draw; GPU state + scene restored; retry identical) |
 | GPU: resolution change / wide / tall | `t_sizes` (1×1, 3×7, 640×160, 160×640, 1080p; oversize + singular rejected) |
 | GPU: multi-area | `t_multi_area`, `t_multi_window`, `t_view_lost` |

@@ -9,6 +9,7 @@ sample). The first run of each scene also renders EEVEE/Cycles passes for compar
 """
 import argparse
 import json
+import os
 from pathlib import Path
 import statistics
 import subprocess
@@ -27,14 +28,20 @@ def main():
     ap.add_argument('--out', type=Path)
     ap.add_argument('--timeout', type=int, default=900)
     a = ap.parse_args()
+    if a.runs < 1:
+        ap.error('--runs must be positive')
+    scenes = a.scenes.split(',')
+    if set(scenes) - {'simple', 'complex'}:
+        ap.error('--scenes must list simple or complex')
     out = a.out.resolve() if a.out else Path(tempfile.mkdtemp(prefix='viewprism-bench-'))
     out.mkdir(parents=True, exist_ok=True)
     summary = {}
     ok = True
-    for scene in a.scenes.split(','):
+    for scene in scenes:
         runs = []
         for i in range(a.runs):
             res = out / f'{scene}_{i}.json'
+            res.unlink(missing_ok=True)
             cmd = [a.blender, '--factory-startup', '--disable-autoexec']
             if a.gpu_backend:
                 cmd += ['--gpu-backend', a.gpu_backend]
@@ -42,8 +49,10 @@ def main():
                     '--repo', str(HERE.parent), '--result', str(res), '--scene', scene]
             if i == 0:
                 cmd += ['--compare']
-            with (out / f'{scene}_{i}.log').open('w', encoding='utf-8') as fh:
-                code = subprocess.run(cmd, stdout=fh, stderr=subprocess.STDOUT, timeout=a.timeout).returncode
+            with tempfile.TemporaryDirectory(prefix='viewprism-bench-') as tmp, (
+                    out / f'{scene}_{i}.log').open('w', encoding='utf-8') as fh:
+                env = dict(os.environ, BLENDER_USER_RESOURCES=str(Path(tmp) / 'user'), TEMP=tmp, TMP=tmp, TMPDIR=tmp)
+                code = subprocess.run(cmd, stdout=fh, stderr=subprocess.STDOUT, timeout=a.timeout, env=env).returncode
             try:
                 data = json.loads(res.read_text(encoding='utf-8'))
             except (OSError, ValueError):
@@ -52,6 +61,9 @@ def main():
                 ok = False
                 print(scene, i, 'FAIL', data.get('traceback', data))
                 continue
+            # The per-process directory has already been cleaned up.
+            data.pop('output_dir', None)
+            res.write_text(json.dumps(data, indent=2), encoding='utf-8')
             runs.append(data)
             print(scene, i, f"cold {data['viewprism_cold_s']*1000:.1f} ms, warm median {data['viewprism_warm_median_s']*1000:.1f} ms")
         if not runs:

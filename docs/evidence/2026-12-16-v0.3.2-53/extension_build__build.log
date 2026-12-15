@@ -1,0 +1,41 @@
+$ C:/Program Files (x86)/Steam/steamapps/common/Blender/blender.exe --factory-startup --command extension validate <HOME>\Blender_Addon\Depth_Renderer\dist\tmp-candidate53\viewprism-checks-8zjs99x0\dist\viewprism-build-siwhvdi2\source
+Success parsing TOML in "<HOME>\Blender_Addon\Depth_Renderer\dist\tmp-candidate53\viewprism-checks-8zjs99x0\dist\viewprism-build-siwhvdi2\source"
+
+exit 0
+
+$ C:/Program Files (x86)/Steam/steamapps/common/Blender/blender.exe --factory-startup --command extension build --source-dir <HOME>\Blender_Addon\Depth_Renderer\dist\tmp-candidate53\viewprism-checks-8zjs99x0\dist\viewprism-build-siwhvdi2\source --output-filepath <HOME>\Blender_Addon\Depth_Renderer\dist\tmp-candidate53\viewprism-checks-8zjs99x0\dist\viewprism-build-siwhvdi2\viewprism-0.3.2.zip
+building: viewprism-0.3.2.zip
+complete
+created: "<HOME>\Blender_Addon\Depth_Renderer\dist\tmp-candidate53\viewprism-checks-8zjs99x0\dist\viewprism-build-siwhvdi2\viewprism-0.3.2.zip", 85069
+
+exit 0
+
+$ C:/Program Files (x86)/Steam/steamapps/common/Blender/blender.exe --factory-startup --command extension validate <HOME>\Blender_Addon\Depth_Renderer\dist\tmp-candidate53\viewprism-checks-8zjs99x0\dist\viewprism-build-siwhvdi2\viewprism-0.3.2.zip
+Success parsing TOML in "<HOME>\Blender_Addon\Depth_Renderer\dist\tmp-candidate53\viewprism-checks-8zjs99x0\dist\viewprism-build-siwhvdi2\viewprism-0.3.2.zip"
+
+exit 0
+
+
+ZIP: viewprism-0.3.2.zip (85069 bytes)
+   LICENSE
+   __init__.py
+   blender_manifest.toml
+   capture.py
+   encode.py
+   export.py
+   exr.py
+   gpu_draw.py
+   i18n.py
+   i18n_data.py
+   operators.py
+   png.py
+   preview.py
+   projection.py
+   props.py
+   resources.py
+   scene_geometry.py
+   ui.py
+   viewport.py
+   writer.py
+Package: <HOME>\Blender_Addon\Depth_Renderer\dist\tmp-candidate53\viewprism-checks-8zjs99x0\dist\viewprism-0.3.2.zip
+BUILD PASS
