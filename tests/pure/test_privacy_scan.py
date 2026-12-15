@@ -15,6 +15,7 @@ HERE = os.path.dirname(__file__)
 sys.path.insert(0, os.path.abspath(os.path.join(HERE, '..', '..', 'tools')))
 sys.path.insert(0, os.path.abspath(os.path.join(HERE, '..', '..')))
 import privacy_scan as ps  # noqa: E402
+from image_decoders import decode_png  # noqa: E402
 from viewprism import png  # noqa: E402
 
 AT = '@'
@@ -105,7 +106,7 @@ class PngMetadata(unittest.TestCase):
             with open(p, 'rb') as fh:
                 stripped = fh.read()
             self.assertEqual(ps.png_metadata(stripped, 'a.png'), [])
-            np.testing.assert_array_equal(png.decode(stripped)[0], png.decode(data)[0])   # pixels intact
+            np.testing.assert_array_equal(decode_png(stripped)[0], decode_png(data)[0])   # pixels intact
 
     def test_own_encoder_writes_no_metadata(self):
         self.assertEqual(ps.png_metadata(png.encode(np.zeros((3, 3, 3), np.uint8)), 'b.png'), [])

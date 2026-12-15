@@ -21,6 +21,8 @@ from collections import Counter
 
 import numpy as np
 
+from . import resources
+
 SURFACE_TYPES = {'MESH', 'CURVE', 'SURFACE', 'FONT', 'META'}
 UNSUPPORTED_VISIBLE = {'CURVES', 'POINTCLOUD', 'VOLUME', 'GREASEPENCIL', 'GPENCIL'}
 _TYPE_FILTER = {
@@ -33,10 +35,11 @@ NORMAL_MODES = ('SHADED', 'FLAT')
 
 
 class MeshData:
-    __slots__ = ('pos', 'nor', 'tris', 'name')
+    __slots__ = ('pos', 'nor', 'tris', 'lo', 'hi')
 
-    def __init__(self, pos, nor, tris, name):
-        self.pos, self.nor, self.tris, self.name = pos, nor, tris, name
+    def __init__(self, pos, nor, tris, lo, hi):
+        self.pos, self.nor, self.tris = pos, nor, tris
+        self.lo, self.hi = lo, hi          # bounding box of the vertices
 
     @property
     def ntris(self):
@@ -49,6 +52,34 @@ class DrawItem:
     def __init__(self, key, mesh_key, matrix, sort_key):
         self.key, self.mesh_key, self.matrix, self.sort_key = key, mesh_key, matrix, sort_key
         self.id = 0
+
+
+def _corner_vertices(me, n):
+    """Vertex index of every face corner. Blender copies the attribute in one block if the array has the
+    C type int (np.int32 is 'long' on Windows), several hundred times faster than loops.vertex_index."""
+    out = np.empty(n, np.intc)
+    attribute = me.attributes.get('.corner_vert')
+    if attribute is not None and len(attribute.data) == n:
+        attribute.data.foreach_get('value', out)
+    else:
+        me.loops.foreach_get('vertex_index', out)
+    return out
+
+
+def _triangles(me, ntri, ncorners):
+    """Corner indices (N,3) of the triangles."""
+    if ncorners == 3 * len(me.polygons):            # only triangles: nothing to look up
+        return np.arange(ncorners, dtype=np.int32).reshape(-1, 3)
+    out = np.empty(ntri * 3, np.int32)
+    me.loop_triangles.foreach_get('loops', out)
+    return out.reshape(-1, 3)
+
+
+def _bounds(co):
+    if len(co) < 2000:
+        return np.minimum.reduce(co), np.maximum.reduce(co)
+    columns = [co[:, i] for i in range(3)]          # ten times faster than along the short rows
+    return np.array([c.min() for c in columns]), np.array([c.max() for c in columns])
 
 
 def extract_mesh(ob_eval, normal_mode='SHADED'):
@@ -64,10 +95,8 @@ def extract_mesh(ob_eval, normal_mode='SHADED'):
         nv, nl = len(me.vertices), len(me.loops)
         co = np.empty(nv * 3, np.float32)
         me.vertices.foreach_get('co', co)
-        corner_vert = np.empty(nl, np.int32)
-        me.loops.foreach_get('vertex_index', corner_vert)
-        tris = np.empty(ntri * 3, np.int32)
-        me.loop_triangles.foreach_get('loops', tris)
+        corner_vert = _corner_vertices(me, nl)
+        tris = _triangles(me, ntri, nl)
         if normal_mode == 'FLAT':
             npoly = len(me.polygons)
             pn = np.empty(npoly * 3, np.float32)
@@ -84,9 +113,8 @@ def extract_mesh(ob_eval, normal_mode='SHADED'):
             nor = np.empty(nl * 3, np.float32)
             me.corner_normals.foreach_get('vector', nor)
             nor = nor.reshape(-1, 3)
-        pos = co.reshape(-1, 3)[corner_vert]
-        return MeshData(np.ascontiguousarray(pos, np.float32), np.ascontiguousarray(nor, np.float32),
-                        tris.reshape(-1, 3), ob_eval.name)
+        co = co.reshape(-1, 3)
+        return MeshData(np.take(co, corner_vert, axis=0), np.ascontiguousarray(nor, np.float32), tris, *_bounds(co))
     finally:
         ob_eval.to_mesh_clear()
 
@@ -96,15 +124,9 @@ def _type_visible(space, ob_type):
     return True if (space is None or attr is None) else bool(getattr(space, attr, True))
 
 
-def _id_key(inst, ob, mode):
-    if mode == 'INSTANCER':
-        owner = inst.parent if inst.is_instance and inst.parent is not None else ob
-        return owner.original.name_full
-    if mode == 'INSTANCE' and inst.is_instance:
-        owner = inst.parent.original.name_full if inst.parent is not None else '?'
-        pid = '.'.join(str(v) for v in inst.persistent_id if v != 0x7FFFFFFF)
-        return f'{owner}|{ob.original.name_full}|{pid}'
-    return ob.original.name_full
+def _instance_key(instancer, name, persistent_id):
+    pid = '.'.join(str(v) for v in persistent_id if v != 0x7FFFFFFF)
+    return f'{instancer}|{name}|{pid}'
 
 
 def _material_flags(mat, cache):
@@ -136,7 +158,7 @@ def _material_flags(mat, cache):
 
 
 def deviation_warnings(objects):
-    """Warn where the geometry pass can differ from a final render (see docs/LIMITATIONS)."""
+    """Warn where the geometry pass can differ from a final render (README, "Limitations")."""
     render_diff, transparent, displaced = [], [], []
     mat_cache = {}
     for ob in objects:
@@ -173,6 +195,7 @@ def collect(depsgraph, view_layer, space, *, normal_mode='SHADED', id_mode='OBJE
     """Returns (items, meshes, warnings, stats).
 
     items: list[DrawItem] sorted deterministically; meshes: mesh_key -> MeshData.
+    Raises resources.ResourceError if the geometry does not fit into memory.
     """
     if normal_mode not in NORMAL_MODES:
         raise ValueError(f'normal_mode must be one of {NORMAL_MODES}')
@@ -182,14 +205,20 @@ def collect(depsgraph, view_layer, space, *, normal_mode='SHADED', id_mode='OBJE
     skipped = Counter()
     failed = []
     vis_cache = {}
+    type_shown = {t: _type_visible(space, t) for t in SURFACE_TYPES}
     sources = {}
-    n_inst = 0
+    guard = resources.GeometryGuard()
+    n_inst = triangles = 0
+    # This loop runs once per instance, and every attribute of `inst` and `ob` is a call into Blender:
+    # read each only once. Nothing can be cached by `ob`: Blender reuses a few temporary objects for all
+    # geometry instances.
     for inst in depsgraph.object_instances:
         if not inst.show_self:
             continue
         ob = inst.object
-        owner = inst.parent if (inst.is_instance and inst.parent is not None) else ob
-        owner_orig = owner.original
+        is_instance = inst.is_instance
+        parent = inst.parent if is_instance else None
+        owner_orig = (ob if parent is None else parent).original
         okey = owner_orig.as_pointer()
         visible = vis_cache.get(okey)
         if visible is None:
@@ -202,35 +231,46 @@ def collect(depsgraph, view_layer, space, *, normal_mode='SHADED', id_mode='OBJE
             if ob_type in UNSUPPORTED_VISIBLE:
                 skipped[f'unsupported type {ob_type}'] += 1
             continue
-        if not _type_visible(space, ob_type):
+        if not type_shown[ob_type]:
             continue
-        if ob.display_type in {'WIRE', 'BOUNDS'}:
-            skipped[f'display as {ob.display_type.title()}'] += 1
+        display = ob.display_type
+        if display in {'WIRE', 'BOUNDS'}:
+            skipped[f'display as {display.title()}'] += 1
             continue
         data = ob.data
-        mesh_key = (ob.as_pointer(), data.as_pointer() if data is not None else 0, ob_type)
+        # The data of an evaluated mesh object is its final mesh: linked duplicates share it, and an
+        # object with modifiers of its own has its own. Other types are converted per object.
+        mesh_key = (0 if ob_type == 'MESH' else ob.as_pointer(), data.as_pointer() if data is not None else 0, ob_type)
         if mesh_key not in meshes:
+            if ob_type == 'MESH':
+                guard.add(len(data.loops))
             try:
                 meshes[mesh_key] = extract_mesh(ob, normal_mode)
             except RuntimeError as exc:  # e.g. objects that cannot be converted
                 meshes[mesh_key] = None
                 failed.append(f'{ob.name}: {exc}')
-        if meshes[mesh_key] is None:
+        mesh = meshes[mesh_key]
+        if mesh is None:
             continue
-        n_inst += inst.is_instance
-        src = ob.original
+        n_inst += is_instance
+        triangles += mesh.ntris
+        src = owner_orig if parent is None else ob.original
         sources.setdefault(src.as_pointer(), src)
-        key = _id_key(inst, ob, id_mode)
         pid = tuple(inst.persistent_id)
+        owner_name = owner_orig.name_full
+        if id_mode == 'INSTANCER' or not is_instance:
+            key = owner_name
+        elif id_mode == 'INSTANCE':
+            key = _instance_key('?' if parent is None else owner_name, src.name_full, pid)
+        else:
+            key = src.name_full
         items.append(DrawItem(key, mesh_key, np.array(inst.matrix_world, dtype=np.float64),
-                              (key, inst.is_instance, pid, owner_orig.name_full)))
+                              (key, is_instance, pid, owner_name)))
     items.sort(key=lambda it: it.sort_key)
     # Pairs (text with object names, text without names).
     warnings = [(f'{n} object(s) skipped: {why}',) * 2 for why, n in sorted(skipped.items())]
     warnings += [(f'could not convert {msg}', 'an object could not be converted to a mesh') for msg in failed]
     warnings += deviation_warnings(sources.values())
     used = {it.mesh_key for it in items}
-    stats = dict(draw_items=len(items), instances=n_inst,
-                 unique_meshes=len(used),
-                 triangles=int(sum(meshes[it.mesh_key].ntris for it in items)))
+    stats = dict(draw_items=len(items), instances=n_inst, unique_meshes=len(used), triangles=triangles)
     return items, {k: v for k, v in meshes.items() if k in used}, warnings, stats

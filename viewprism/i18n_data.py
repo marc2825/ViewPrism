@@ -41,9 +41,9 @@ NAMES_JA = {
     'Far': '奥',
     'Near is White': '手前を白にする',
     'Background': '背景',
-    'Far Colour': '奥の色',
-    'Near Colour': '手前の色',
-    'Grey Value': 'グレー値',
+    'Far Color': '奥の色',
+    'Near Color': '手前の色',
+    'Gray Value': 'グレー値',
     'PNG': 'PNG',
     'Off': 'オフ',
     '8-bit': '8 ビット',
@@ -99,7 +99,7 @@ NAMES_JA = {
     'Export 1 Pass': '1 パスをエクスポート',
     'Export {} Passes': '{} パスをエクスポート',
     'Export Passes': 'パスをエクスポート',
-    'Export As…': '名前を付けてエクスポート…',
+    'Export As...': '名前を付けてエクスポート...',
     'Open Output Folder': '出力フォルダーを開く',
     'Last export: {}': '前回のエクスポート: {}',
     '{} more in the Info editor': 'ほか {} 件は情報エディターに表示',
@@ -135,6 +135,8 @@ NAMES_JA = {
     'Preview outdated: click Refresh or turn on Auto Refresh': 'プレビューが古くなっています。更新するか、自動更新をオンにしてください',
     'Preview: {} (display only)': 'プレビュー: {}（表示のみ）',
     'Auto Refresh stopped: {}': '自動更新を停止しました: {}',
+    'a preview of this scene takes {:.1f} s. Click Refresh when you need one.':
+        'このシーンのプレビューには {:.1f} 秒かかります。必要なときに「更新」を押してください。',
     # menu and defaults
     'ViewPrism': 'ViewPrism',
     'Documentation': '説明書',
@@ -163,7 +165,7 @@ TIPS_JA = {
     # size
     'The size of this viewport (or the render resolution in camera view), scaled':
         'このビューポートの大きさ（カメラビューではレンダー解像度）に倍率を掛けたもの',
-    'An exact size in pixels; a different aspect ratio crops the view (centred)':
+    'An exact size in pixels; a different aspect ratio crops the view (centered)':
         'ピクセル単位の指定サイズ。縦横比が違う場合はビューの中央を切り出します',
     'Scale applied to the view size': 'ビューの大きさに掛ける倍率',
     'Output width in pixels': '出力の幅（ピクセル）',
@@ -174,15 +176,15 @@ TIPS_JA = {
                 'そのまま書き出します',
     # depth
     'From the nearest to the farthest visible surface': '見えている最も手前の面から最も奥の面まで',
-    'Between two distances you enter': '入力した 2 つの距離の間',
-    'Distance shown with the near colour': '手前の色で表す距離',
-    'Distance shown with the far colour': '奥の色で表す距離',
+    'Between the Near and Far distances': '「手前」と「奥」の距離の間',
+    'Distance shown with the near color': '手前の色で表す距離',
+    'Distance shown with the far color': '奥の色で表す距離',
     'Near surfaces are white (common for depth ControlNets); off: near is black. Applies to the PNG only':
         '手前を白にします（深度 ControlNet で一般的）。オフでは手前が黒になります。PNG のみに適用されます',
-    'Empty areas get the far colour': '何もない部分を奥の色にします',
-    'Empty areas get the near colour': '何もない部分を手前の色にします',
-    'Empty areas get a grey value you choose': '何もない部分を指定したグレー値にします',
-    'Grey value of empty areas in the PNG': 'PNG で何もない部分のグレー値',
+    'Empty areas get the far color': '何もない部分を奥の色にします',
+    'Empty areas get the near color': '何もない部分を手前の色にします',
+    'Empty areas get the gray value below': '何もない部分を下のグレー値にします',
+    'Gray value of empty areas in the PNG': 'PNG で何もない部分のグレー値',
     'No PNG file for this pass': 'このパスの PNG を書き出しません',
     '256 levels; small files, enough for most image tools': '256 段階。ファイルが小さく、多くの画像ツールで十分です',
     '65,536 levels; smoother gradients, larger files': '65,536 段階。階調が滑らかになり、ファイルは大きくなります',
@@ -193,7 +195,7 @@ TIPS_JA = {
         '表示どおりのノーマル（スムーズ／フラットシェーディング、自動スムーズ、カスタムノーマル）',
     'One normal per face': '面ごとに 1 つのノーマル',
     'RGB (0, 0, 0)': 'RGB (0, 0, 0)',
-    'RGB (0.5, 0.5, 1.0): the colour of a normal pointing at the viewer':
+    'RGB (0.5, 0.5, 1.0): the color of a normal pointing at the viewer':
         'RGB (0.5, 0.5, 1.0): 視点の方を向いたノーマルの色',
     'Store -X in the normal PNG (some tools expect a mirrored X axis). EXR stays canonical':
         'ノーマル PNG に -X を書き込みます（X 軸が反転した形式を求めるツール向け）。EXR は変わりません',
@@ -225,8 +227,9 @@ TIPS_JA = {
     # preview
     'Opacity of the large preview': '大きいプレビューの不透明度',
     'Preview resolution relative to the viewport': 'ビューポートに対するプレビューの解像度',
-    'Capture the preview again once the view and the scene stop changing':
-        'ビューとシーンの変化が止まったら、プレビューを取り直します',
+    'Capture the preview again once the view and the scene stop changing. '
+    'Turns itself off in scenes where that takes longer than 3 seconds':
+        'ビューとシーンの変化が止まったら、プレビューを取り直します。3 秒より長くかかるシーンでは自動的にオフになります',
     'Show small images of all four passes in the corner of the viewport':
         '4 つのパスすべての小さな画像をビューポートの隅に表示します',
     # operators
@@ -273,6 +276,10 @@ MESSAGES_JA = [
      '今は GPU コンテキストがありません（ウィンドウを閉じた直後など）。もう一度試してください'),
     (r'GPU error \((?P<e>.*)\); try a lower resolution', 'GPU エラー（{e}）。解像度を下げてください'),
     # memory
+    (r'the geometry of the visible objects needs about (?P<n>[\d.]+) GB more memory but only (?P<a>[\d.]+) GB can '
+     r'still be allocated; hide objects you do not need or close other programs',
+     '表示中のオブジェクトの形状には、さらに約 {n} GB のメモリが必要ですが、確保できるのは {a} GB だけです。'
+     '不要なオブジェクトを隠すか、ほかのプログラムを閉じてください'),
     (r'a (?P<w>\d+)x(?P<h>\d+) capture and export needs about (?P<n>[\d.]+) GB of memory but only (?P<a>[\d.]+) '
      r'GB can still be allocated; lower the resolution or close other programs',
      '{w}x{h} のキャプチャと書き出しには約 {n} GB のメモリが必要ですが、確保できるのは {a} GB だけです。'

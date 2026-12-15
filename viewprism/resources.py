@@ -12,13 +12,13 @@ Policy:
   slow.
 GPU memory cannot be queried portably from Blender; GPU allocation failures are reported as errors.
 """
-import ctypes
 import os
 import sys
 
 GPU_BYTES_PER_PIXEL = 36          # 2 x RGBA32F colour targets + DEPTH_COMPONENT32F
 CAPTURE_BYTES_PER_PIXEL = 120     # readback buffers, NumPy outputs, Blender's staging copies (112 measured)
 EXPORT_BYTES_PER_PIXEL = 40       # additional peak while encoding/writing all files (<= 36 measured)
+GEOMETRY_BYTES_PER_CORNER = 36    # position, normal and up to one triangle per face corner
 HARD_FRACTION = 0.9
 SOFT_FRACTION = 0.8
 
@@ -37,6 +37,10 @@ def available_memory():
     """dict(physical=free physical bytes or None, commit=free committable bytes incl. swap or None)."""
     try:
         if os.name == 'nt':
+            # Python has no API for this on Windows. Read-only query of the operating system, through a
+            # private library handle so nothing shared with other add-ons is changed.
+            import ctypes
+
             class MemoryStatusEx(ctypes.Structure):
                 _fields_ = [('dwLength', ctypes.c_ulong), ('dwMemoryLoad', ctypes.c_ulong),
                             ('ullTotalPhys', ctypes.c_ulonglong), ('ullAvailPhys', ctypes.c_ulonglong),
@@ -45,7 +49,7 @@ def available_memory():
                             ('ullAvailExtendedVirtual', ctypes.c_ulonglong)]
             stat = MemoryStatusEx()
             stat.dwLength = ctypes.sizeof(MemoryStatusEx)
-            if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(stat)):
+            if ctypes.WinDLL('kernel32').GlobalMemoryStatusEx(ctypes.byref(stat)):
                 return dict(physical=int(stat.ullAvailPhys), commit=int(stat.ullAvailPageFile))
             return dict(physical=None, commit=None)
         if sys.platform.startswith('linux'):
@@ -62,6 +66,27 @@ def available_memory():
     except (OSError, ValueError, AttributeError, IndexError):
         pass
     return dict(physical=None, commit=None)
+
+
+class GeometryGuard:
+    """Stops reading a scene whose geometry does not fit into memory. Asks the system again for every
+    STEP bytes, so it costs nothing in normal scenes."""
+    STEP = 1 << 27
+
+    def __init__(self):
+        self.pending = 0
+
+    def add(self, corners):
+        """Call before a mesh with this many face corners is read. Raises ResourceError."""
+        self.pending += corners * GEOMETRY_BYTES_PER_CORNER
+        if self.pending < self.STEP:
+            return
+        need, self.pending = 2 * self.pending, 0            # the arrays and their copy for the GPU
+        commit = available_memory().get('commit')
+        if commit is not None and need > commit * HARD_FRACTION:
+            raise ResourceError(f'the geometry of the visible objects needs about {need / 1e9:.1f} GB more memory but '
+                                f'only {commit / 1e9:.1f} GB can still be allocated; hide objects you do not need or '
+                                'close other programs')
 
 
 def check(width, height, *, export=True, memory=None):

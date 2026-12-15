@@ -112,8 +112,8 @@ external readers (GIMP/Krita/Nuke/ComfyUI), and multi-view use in a real project
 
 ## 4. Known limitations found by this QA
 
-- `collect` costs ≈ 6 µs per instance in Python (0.25 s for 40 000 instances); 100 000+ instances
-  take about a second per capture, and auto preview waits accordingly.
+- `collect` costs ≈ 5 µs per instance in Python (0.2 s for 40 000 instances); 200 000 instances
+  take about a second per capture. Auto preview waits accordingly and turns itself off above 3 seconds.
 - During continuous depsgraph updates (for example animation playback) the auto preview does not
   refresh until playback stops. This is by design: it never blocks the UI while things change.
 - GPU memory cannot be queried from Blender's Python API; GPU exhaustion is reported as an error, not
@@ -163,10 +163,40 @@ Issue #15 (six boundary cases from an external review) is fixed in 0.3.0:
 - the CHANGELOG date of 0.2.0 is corrected;
 - stale locks are reused.
 
+### Review before the submission to extensions.blender.org, v0.3.1 (2026-12-16)
+
+The code was compared with Blender's add-on guidelines and the moderation guidelines. The official
+review tool was not run. Reproduced on v0.3.0 and fixed, with tests:
+
+- saved defaults ignored until the panel was drawn, and lost after File › New or opening a file with
+  its UI;
+- the camera frame one pixel off from Blender's render at uneven percentages;
+- paths with spaces only partly redacted in metadata text (#20);
+- an endless loop of the EXR verification decoder on a negative attribute size (#20);
+- an unregister that stopped at the first failing part (#21).
+
+Large scenes were made faster without changing a pixel (numbers and method in `PERFORMANCE.md`), a scene
+whose geometry does not fit into memory is refused, and Auto Refresh stops in scenes that are too slow
+for it (`t_large_scene_savings`, `t_resource_guard`, `t_preview_debounce`).
+
+Items of #20 and #21 that stay, with the reason:
+
+- *Face culling is not restored after a capture.* Blender has no function to read the current value.
+  It is left at `NONE`, Blender's default.
+- *Thread pool for encoding.* The operator waits for it, and the workers never use `bpy`. With it, a 4K
+  export of all passes takes 2.6 s instead of 5.1 s, and a 1080p export with the default settings
+  0.24 s instead of 0.52 s.
+- *`ctypes` for the free memory on Windows.* Python has no function for it. All other native calls were
+  removed.
+- *`bpy.ops` calls.* Three; the reasons are in `EXTENSION_LISTING.md`.
+
+One protection of #15 was given up for this: on macOS and Linux drives without hard links, 0.3.0 tried
+the system's no-replace rename first. Now only the verified placeholder is used. A file could be
+replaced only if another program swaps the empty placeholder for its own file in the instant between
+the check and the rename.
+
 Accepted as known, low impact:
 
-- Path redaction in metadata stops at whitespace. No current warning carries a path; the metadata
-  holds no absolute paths in either mode.
 - A crash during an export can leave its hidden `.viewprism-tmp` file (harmless; it can be deleted).
   Its `.viewprism-lock` is reused after 15 minutes (since 0.3.0, #15); before, the number was skipped
   forever.
@@ -182,6 +212,9 @@ Accepted as known, low impact:
 
 | Evidence | Content |
 |---|---|
+| [`evidence/2026-12-16-v0.3.1/`](evidence/2026-12-16-v0.3.1/SUMMARY.md) | full local run of v0.3.1: Windows 11, RTX 3060 Ti, Blender 5.3.1, Vulkan + OpenGL |
+| [`evidence/2026-12-16-stress/`](evidence/2026-12-16-stress/) | stress results of v0.3.1, Vulkan + OpenGL |
+| [`evidence/2026-11-27-v0.3.0/`](evidence/2026-11-27-v0.3.0/SUMMARY.md) | the same for v0.3.0 on Blender 5.3.0 |
 | [`evidence/2026-11-27/`](evidence/2026-11-27/SUMMARY.md) | L1 + L2 full run of the v0.2.0 release branch (sanitised logs/JSON) |
 | [`evidence/2026-11-26/`](evidence/2026-11-26/SUMMARY.md) | earlier L1 + L2 run and the benchmark |
 | [`evidence/2026-11-26-stress/`](evidence/2026-11-26-stress/) | L1 + L2 stress results |

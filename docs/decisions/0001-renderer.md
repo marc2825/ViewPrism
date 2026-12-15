@@ -83,8 +83,10 @@ PoC measurements (Blender 5.3.0, RTX 3060 Ti):
   this check is required. It also covers local view and per-viewport local collections.
 - the viewport's object-type filters; objects displayed as Wire/Bounds are skipped (with a warning)
 - `to_mesh()` / `to_mesh_clear()` on evaluated objects (modifiers, geometry nodes, edit-mode edits)
-- meshes cached per capture by (evaluated object pointer, data pointer): object instances share
-  pointers, while geometry-nodes geometry instances get distinct temporary pointers (PoC)
+- meshes cached per capture by the pointer of the evaluated mesh data (since v0.3.1): linked duplicates
+  and instances share it, an object with modifiers or shape keys of its own has its own. The object
+  pointer is not used for meshes, because geometry-nodes instances get a few alternating temporary
+  objects. Curves, text and metaballs are cached by (evaluated object pointer, data pointer)
 
 ### UI-specific policies
 

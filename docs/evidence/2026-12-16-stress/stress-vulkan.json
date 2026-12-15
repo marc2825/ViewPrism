@@ -1,0 +1,150 @@
+{
+  "blender": "5.3.1",
+  "gpu": {
+    "backend_type_get": "VULKAN",
+    "renderer_get": "NVIDIA GeForce RTX 3060 Ti",
+    "version_get": "NVIDIA 610.88"
+  },
+  "instances": 40000,
+  "sizes": [
+    {
+      "size": [
+        1920,
+        1080
+      ],
+      "megapixels": 2.07,
+      "capture_s": 0.467,
+      "export_s": 0.223,
+      "stages_s": {
+        "collect": 0.28550990000076126,
+        "upload": 0.00525289999859524,
+        "gpu_draw_readback": 0.13899440000022878,
+        "post": 0.03026269999827491,
+        "total": 0.4600198999978602
+      },
+      "triangles": 3412562,
+      "failed": [],
+      "process_mb": {
+        "before": 1045,
+        "after_capture": 1417,
+        "peak_after_capture": 1459,
+        "after_export": 1416,
+        "peak_after_export": 1529
+      }
+    },
+    {
+      "size": [
+        3840,
+        2160
+      ],
+      "megapixels": 8.29,
+      "capture_s": 0.639,
+      "export_s": 0.825,
+      "stages_s": {
+        "collect": 0.25044610000259127,
+        "upload": 0.003938599998946302,
+        "gpu_draw_readback": 0.2317505999999412,
+        "post": 0.14447959999961313,
+        "total": 0.6306149000010919
+      },
+      "triangles": 3412562,
+      "failed": [],
+      "process_mb": {
+        "before": 1361,
+        "after_capture": 2256,
+        "peak_after_capture": 2559,
+        "after_export": 2530,
+        "peak_after_export": 2614
+      }
+    },
+    {
+      "size": [
+        7680,
+        4320
+      ],
+      "megapixels": 33.18,
+      "capture_s": 1.947,
+      "export_s": 3.201,
+      "stages_s": {
+        "collect": 0.268152700002247,
+        "upload": 0.002629899998282781,
+        "gpu_draw_readback": 0.7371707999991486,
+        "post": 0.9108665000021574,
+        "total": 1.9188199000018358
+      },
+      "triangles": 3412562,
+      "failed": [],
+      "process_mb": {
+        "before": 2322,
+        "after_capture": 4747,
+        "peak_after_capture": 5958,
+        "after_export": 4652,
+        "peak_after_export": 5958
+      }
+    }
+  ],
+  "repeat_4k": {
+    "no_redraw": {
+      "capture_s_median": 0.642,
+      "private_mb": [
+        -1186,
+        -781,
+        -773,
+        -768,
+        -821,
+        -782,
+        -777,
+        -764
+      ]
+    },
+    "redraw": {
+      "capture_s_median": 0.597,
+      "private_mb": [
+        1,
+        -160,
+        -121,
+        -116,
+        -111,
+        -127,
+        -122,
+        -168
+      ]
+    }
+  },
+  "preview": {
+    "region": [
+      1574,
+      888
+    ],
+    "thumbnails_off": {
+      "size": [
+        787,
+        444
+      ],
+      "refresh_s_median": 0.351,
+      "refresh_s_max": 0.428,
+      "reencode_ms_median": 6.3
+    },
+    "thumbnails_on": {
+      "size": [
+        787,
+        444
+      ],
+      "refresh_s_median": 0.354,
+      "refresh_s_max": 0.445,
+      "reencode_ms_median": 10.1
+    }
+  },
+  "recovery_error": "GPUCaptureError: GPU error (injected GPU allocation failure); try a lower resolution",
+  "recovery": {
+    "capture_after_failure_s": 0.659,
+    "foreground": true
+  },
+  "status": "pass",
+  "gpu_memory_mb": {
+    "baseline": 1711,
+    "peak": 3547,
+    "peak_over_baseline": 1836,
+    "source": "nvidia-smi (whole GPU, includes other processes)"
+  }
+}

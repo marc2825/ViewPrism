@@ -1,5 +1,46 @@
 # Changelog
 
+## 0.3.1 — 2026-12-16 (pre-release)
+
+Fixes and cleanup before the submission to extensions.blender.org. Files and metadata keep the same
+format (`format_version` 1).
+
+### Fixed
+- **Saved defaults** are used from the start. Before, they were ignored until the panel had been drawn
+  once (an export from a shortcut or script used the factory settings), and they were lost after
+  opening a file with its UI or File › New.
+- **Camera frame size** matches Blender's render when the percentage scale does not divide evenly: 1920 × 1080
+  at 33 % is 633 × 356, not 634 × 356.
+- The time in the result message covers the whole export, not only the capture.
+- Paths in metadata text are also redacted when they contain spaces or are quoted; before, the part
+  after the first space stayed readable (#20).
+- *Export As* keeps a name such as `wall_normal` as typed. A pass suffix is removed only when you pick
+  an existing file (`wall_normal.png`).
+- Disabling the add-on cleans up everything even if one part fails (#21).
+
+### Faster in large scenes
+The images are bit-identical to before. Times are for one 1574 × 888 capture (Windows, RTX 3060 Ti).
+- Linked duplicates (Alt+D) share one copy of their mesh: 3000 objects with 5120 triangles each take
+  0.07 s instead of 1.8 s, and about 0.25 GB of memory instead of 2.2 GB.
+- High-poly meshes are read faster: 3.9 million triangles take 0.55 s instead of 1.6 s, the same amount
+  made of quads 0.78 s instead of 1.2 s.
+- Objects outside the image are not uploaded or drawn. Close views of large scenes gain the most.
+- A scene whose geometry does not fit into memory is refused with a message.
+- Auto Refresh turns itself off, with a message, when one preview takes longer than 3 seconds, because
+  Blender cannot be used during that time. Refresh still works.
+
+### Changed
+- The preview's draw and scene-update handlers exist only while a preview is shown (#21).
+- No native calls for file writing any more (#21). Drives without hard links on macOS and Linux
+  (FAT/exFAT, some shares) use the verified exclusive placeholder directly instead of the system's
+  no-replace rename that 0.3.0 tried first. The only native call left asks Windows for the available memory.
+- American spelling in the interface ("Color", "Gray"), as Blender uses it.
+
+### Internal
+- The PNG/EXR decoders used for verification moved out of the add-on to `tools/image_decoders.py`. They
+  report every malformed file as an error; a damaged EXR header could make them loop forever (#20).
+- Unused functions, the class registration at import time and duplicated setting/size logic are gone.
+
 ## 0.3.0 — 2026-11-27 (pre-release)
 
 A redesigned, easier panel with thumbnails of all four passes and a Japanese interface. Capture and

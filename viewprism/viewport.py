@@ -80,20 +80,35 @@ def uses_camera_frame(view, settings):
     return view.rv3d.view_perspective == 'CAMERA' and settings.camera_frame
 
 
-def _size(base_w, base_h, settings, preview):
-    if preview:
-        s = settings.preview_scale / 100.0
-        w, h = max(1, round(base_w * s)), max(1, round(base_h * s))
-        if w * h > PREVIEW_MAX_PIXELS:
-            f = (PREVIEW_MAX_PIXELS / float(w * h)) ** 0.5
-            w, h = max(1, int(w * f)), max(1, int(h * f))
-        return w, h
+def render_size(scene):
+    """The size Blender renders. It drops the fraction of the percentage scale (33 % of 1920 is 633),
+    and the passes must match the render pixel for pixel."""
+    r = scene.render
+    return (max(1, r.resolution_x * r.resolution_percentage // 100),
+            max(1, r.resolution_y * r.resolution_percentage // 100))
+
+
+def source_size(view, scene, settings):
+    """Size of what is captured before scaling: the camera frame or the viewport region."""
+    return render_size(scene) if uses_camera_frame(view, settings) else (view.region.width, view.region.height)
+
+
+def output_size(base_w, base_h, settings):
+    """Size of the exported images for a source of base_w x base_h."""
     if settings.resolution_mode == 'CUSTOM':
         w = settings.width
-        h = proj.locked_height(w, base_w, base_h) if settings.lock_aspect else settings.height
-        return w, h
+        return w, proj.locked_height(w, base_w, base_h) if settings.lock_aspect else settings.height
     s = settings.scale / 100.0
     return max(1, round(base_w * s)), max(1, round(base_h * s))
+
+
+def preview_size(base_w, base_h, settings):
+    s = settings.preview_scale / 100.0
+    w, h = max(1, round(base_w * s)), max(1, round(base_h * s))
+    if w * h > PREVIEW_MAX_PIXELS:
+        f = (PREVIEW_MAX_PIXELS / float(w * h)) ** 0.5
+        w, h = max(1, int(w * f)), max(1, int(h * f))
+    return w, h
 
 
 def build_request(view, scene, depsgraph, settings, passes, *, preview=False):
@@ -107,10 +122,9 @@ def build_request(view, scene, depsgraph, settings, passes, *, preview=False):
         if cam is None or cam.type != 'CAMERA':
             raise ViewError('Camera view without an active camera')
         r = scene.render
-        base_w = max(1, round(r.resolution_x * r.resolution_percentage / 100.0))
-        base_h = max(1, round(r.resolution_y * r.resolution_percentage / 100.0))
+        base_w, base_h = render_size(scene)
         pa_x, pa_y = r.pixel_aspect_x, r.pixel_aspect_y
-        w, h = _size(base_w, base_h, settings, False)
+        w, h = output_size(base_w, base_h, settings)
         cam_eval = cam.evaluated_get(depsgraph)
         if settings.resolution_mode == 'CUSTOM' and not settings.lock_aspect:
             # centred crop of the render frame to the requested pixel aspect
@@ -123,7 +137,7 @@ def build_request(view, scene, depsgraph, settings, passes, *, preview=False):
         source = dict(kind='camera', camera=cam.name, camera_type=cam.data.type, render_size=[base_w, base_h])
         shift = 0.0
     else:
-        w, h = _size(rw, rh, settings, preview)
+        w, h = preview_size(rw, rh, settings) if preview else output_size(rw, rh, settings)
         p = proj.crop_to_aspect(_np(rv3d.window_matrix), rw / rh, w / h)
         v = _np(rv3d.view_matrix)
         source = dict(kind='viewport', view_perspective=rv3d.view_perspective, region_size=[rw, rh],

@@ -10,6 +10,8 @@ import zlib
 import numpy as np
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..')))
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', 'tools')))
+from image_decoders import DecodeError, decode_exr, decode_png  # noqa: E402
 from viewprism import exr, png  # noqa: E402
 
 rng = np.random.default_rng(1234)
@@ -25,7 +27,7 @@ class Png(unittest.TestCase):
                     a[0, 0] = 0
                     a[-1, -1] = hi
                     data = png.encode(a)
-                    b, info = png.decode(data)
+                    b, info = decode_png(data)
                     self.assertEqual(info['bit_depth'], 8 if dtype == np.uint8 else 16)
                     self.assertEqual(info['channels'], c)
                     np.testing.assert_array_equal(b, a)
@@ -34,23 +36,23 @@ class Png(unittest.TestCase):
         g = np.tile(np.arange(256, dtype=np.uint16) * 200, (64, 1))
         data = png.encode(g)
         self.assertLess(len(data), g.nbytes / 4)
-        np.testing.assert_array_equal(png.decode(data)[0][..., 0], g)
+        np.testing.assert_array_equal(decode_png(data)[0][..., 0], g)
 
     def test_gray_2d_and_errors(self):
         a = np.array([[0, 255], [128, 7]], np.uint8)
-        b, info = png.decode(png.encode(a))
+        b, info = decode_png(png.encode(a))
         self.assertEqual(b.shape, (2, 2, 1))
         np.testing.assert_array_equal(b[..., 0], a)
         with self.assertRaises(png.PngError):
             png.encode(np.zeros((2, 2), np.float32))
         with self.assertRaises(png.PngError):
             png.encode(np.zeros((2, 2, 5), np.uint8))
-        with self.assertRaises(png.PngError):
-            png.decode(b'nope')
+        with self.assertRaises(DecodeError):
+            decode_png(b'nope')
         bad = bytearray(png.encode(a))
         bad[-20] ^= 0xFF  # corrupt IDAT -> CRC mismatch
-        with self.assertRaises(png.PngError):
-            png.decode(bytes(bad))
+        with self.assertRaises(DecodeError):
+            decode_png(bytes(bad))
 
     def test_header_layout_matches_spec(self):
         # Independent check of the IHDR bytes against the PNG specification.
@@ -87,7 +89,7 @@ class Png(unittest.TestCase):
         def chunk(k, d):
             return struct.pack('>I', len(d)) + k + d + struct.pack('>I', zlib.crc32(k + d) & 0xFFFFFFFF)
         data = b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', body) + chunk(b'IDAT', zlib.compress(b''.join(rows))) + chunk(b'IEND', b'')
-        np.testing.assert_array_equal(png.decode(data)[0][..., 0], raw)
+        np.testing.assert_array_equal(decode_png(data)[0][..., 0], raw)
 
 
 class Exr(unittest.TestCase):
@@ -99,7 +101,7 @@ class Exr(unittest.TestCase):
                 z[-1, -1] = np.inf
                 ids = rng.integers(0, 2**32, size=(h, w), dtype=np.uint64).astype(np.uint32)
                 data = exr.encode({'Z': z, 'A': (z > 0).astype(np.float32), 'id': ids}, comp)
-                out, info = exr.decode(data)
+                out, info = decode_exr(data)
                 self.assertEqual(info['channels'], ['A', 'Z', 'id'])     # sorted by name
                 self.assertEqual(info['types'], {'A': exr.FLOAT, 'Z': exr.FLOAT, 'id': exr.UINT})
                 np.testing.assert_array_equal(out['Z'], z)              # bit-exact incl. NaN/inf
@@ -146,7 +148,7 @@ class Exr(unittest.TestCase):
         chunk1 = struct.pack('<iii', 1, 0, 8) + struct.pack('<ff', -1.0, 0.25)
         base = len(heads) + 16
         data = heads + struct.pack('<QQ', base, base + len(chunk0)) + chunk0 + chunk1
-        out, info = exr.decode(data)
+        out, info = decode_exr(data)
         self.assertTrue(info['multipart'])
         self.assertEqual(info['parts'], 2)
         np.testing.assert_array_equal(out['L.Depth.Z'], [[3.5, 7.0]])
@@ -159,8 +161,8 @@ class Exr(unittest.TestCase):
             exr.encode({'Z': np.zeros((2, 2), np.float32), 'A': np.zeros((3, 2), np.float32)})
         with self.assertRaises(exr.ExrError):
             exr.encode({'Z': np.zeros((2, 2), np.float32)}, 'PIZ')
-        with self.assertRaises(exr.ExrError):
-            exr.decode(b'\0' * 16)
+        with self.assertRaises(DecodeError):
+            decode_exr(b'\0' * 16)
 
 
 def _png_chunk(kind, body):
@@ -193,38 +195,65 @@ class DecoderLimits(unittest.TestCase):
     """Issue #15: the verification decoders must not allocate or inflate without bounds."""
 
     def test_png_oversized_header_is_refused_before_allocating(self):
-        with self.assertRaises(png.PngError):
-            png.decode(_png(100000, 100000, zlib.compress(b'\0' * 64)))
-        with self.assertRaises(png.PngError):
-            png.decode(_png(0, 5, zlib.compress(b'')))
+        with self.assertRaises(DecodeError):
+            decode_png(_png(100000, 100000, zlib.compress(b'\0' * 64)))
+        with self.assertRaises(DecodeError):
+            decode_png(_png(0, 5, zlib.compress(b'')))
 
     def test_png_decompression_bomb_is_not_inflated(self):
         bomb = zlib.compress(b'\0' * 50_000_000, 9)                 # ~50 KB that would inflate to 50 MB
-        peak = _peak_bytes(lambda: self.assertRaises(png.PngError, png.decode, _png(8, 8, bomb)))
+        peak = _peak_bytes(lambda: self.assertRaises(DecodeError, decode_png, _png(8, 8, bomb)))
         self.assertLess(peak, 5_000_000, 'the decoder inflated the whole stream')
-        with self.assertRaises(png.PngError):
-            png.decode(_png(8, 8, b'not zlib data'))
+        with self.assertRaises(DecodeError):
+            decode_png(_png(8, 8, b'not zlib data'))
 
     def test_exr_oversized_data_window(self):
         data = exr.encode({'Z': np.zeros((2, 2), np.float32)}, 'NONE')
         key = b'dataWindow\0box2i\0' + struct.pack('<i', 16)
         i = data.index(key) + len(key)
         bad = data[:i] + struct.pack('<iiii', 0, 0, 99999, 99999) + data[i + 16:]
-        with self.assertRaises(exr.ExrError):
-            exr.decode(bad)
+        with self.assertRaises(DecodeError):
+            decode_exr(bad)
 
     def test_exr_zip_bomb_and_bad_offsets(self):
         data = exr.encode({'Z': np.ones((4, 16), np.float32)}, 'ZIP')
         table, chunk = _exr_single_block(data)
         bomb = zlib.compress(b'\0' * 50_000_000, 9)
         bombed = data[:chunk] + struct.pack('<ii', 0, len(bomb)) + bomb
-        peak = _peak_bytes(lambda: self.assertRaises(exr.ExrError, exr.decode, bombed))
+        peak = _peak_bytes(lambda: self.assertRaises(DecodeError, decode_exr, bombed))
         self.assertLess(peak, 5_000_000, 'the decoder inflated the whole block')
         outside = data[:table] + struct.pack('<Q', len(data) + 1000) + data[table + 8:]
-        with self.assertRaises(exr.ExrError):
-            exr.decode(outside)
-        with self.assertRaises(exr.ExrError):
-            exr.decode(data[:table + 4])                                 # truncated offset table
+        with self.assertRaises(DecodeError):
+            decode_exr(outside)
+        with self.assertRaises(DecodeError):
+            decode_exr(data[:table + 4])                                 # truncated offset table
+
+
+class MalformedInput(unittest.TestCase):
+    """Issues #20/#21: every malformed file must end in DecodeError, never in another exception or a hang."""
+
+    def test_truncated_at_every_byte(self):
+        for decode, data in ((decode_png, png.encode(np.zeros((4, 5), np.uint8))),
+                             (decode_exr, exr.encode({'Z': np.zeros((4, 5), np.float32)}))):
+            for n in range(len(data)):
+                with self.assertRaises(DecodeError, msg=f'{decode.__name__}, first {n} bytes'):
+                    decode(data[:n])
+
+    def test_exr_negative_attribute_size_does_not_loop(self):
+        data = exr.encode({'Z': np.zeros((4, 5), np.float32)})
+        key = b'compression\0compression\0'
+        bad = data.replace(key + struct.pack('<i', 1), key + struct.pack('<i', -len(key) - 4))   # back to its start
+        self.assertNotEqual(bad, data)
+        with self.assertRaises(DecodeError):
+            decode_exr(bad)
+
+    def test_exr_missing_attributes(self):
+        data = exr.encode({'Z': np.zeros((4, 5), np.float32)})
+        for attribute in (b'channels\0chlist\0', b'compression\0compression\0', b'dataWindow\0box2i\0'):
+            renamed = data.replace(attribute, b'X' + attribute[1:])
+            self.assertNotEqual(renamed, data)
+            with self.assertRaises(DecodeError):
+                decode_exr(renamed)
 
 
 if __name__ == '__main__':

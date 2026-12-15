@@ -18,8 +18,8 @@ from .i18n_data import CONTEXT
 
 DOCS_URL = 'https://github.com/marc2825/ViewPrism#readme'
 DOCS_URL_JA = 'https://github.com/marc2825/ViewPrism/blob/main/README.ja.md'
-PASS_ROWS = (('depth', 'use_depth', 'VIEWPRISM_PT_depth'), ('normal', 'use_normal', 'VIEWPRISM_PT_normal'),
-             ('object_id', 'use_object_id', 'VIEWPRISM_PT_object_id'), ('mask', 'use_mask', None))
+PASS_POPOVERS = {'depth': 'VIEWPRISM_PT_depth', 'normal': 'VIEWPRISM_PT_normal',
+                 'object_id': 'VIEWPRISM_PT_object_id'}          # the mask has no settings
 FILE_NOTES = {'depth:PNG8': '8-bit', 'depth:PNG16': '16-bit', 'depth:EXR': 'float',
               'normal:PNG8': '8-bit', 'normal:PNG16': '16-bit', 'normal:EXR': 'float',
               'object_id:PNG16': '16-bit', 'object_id:EXR': '32-bit', 'mask:PNG8': '8-bit',
@@ -32,36 +32,14 @@ def _view_size_hint(context, settings):
         view = viewport.resolve(context)
     except viewport.ViewError:
         return None, False
-    if viewport.uses_camera_frame(view, settings):
-        r = context.scene.render
-        w = round(r.resolution_x * r.resolution_percentage / 100)
-        h = round(r.resolution_y * r.resolution_percentage / 100)
-        camera = True
-    else:
-        w, h = view.region.width, view.region.height
-        camera = False
-    if w < 1 or h < 1:
-        return None, camera
-    if settings.resolution_mode == 'CUSTOM':
-        from .projection import locked_height
-        ow = settings.width
-        oh = locked_height(ow, w, h) if settings.lock_aspect else settings.height
-    else:
-        ow, oh = max(1, round(w * settings.scale / 100)), max(1, round(h * settings.scale / 100))
-    return (ow, oh), camera
+    camera = viewport.uses_camera_frame(view, settings)
+    w, h = viewport.source_size(view, context.scene, settings)
+    return (viewport.output_size(w, h, settings) if w > 0 and h > 0 else None), camera
 
 
 def pass_summary(s, p):
     """Short list of the files a pass writes, e.g. 'PNG 8 + EXR' ('' if none)."""
-    if p == 'depth':
-        parts = ([f'PNG {s.depth_png[3:]}'] if s.depth_png != 'NONE' else []) + (['EXR'] if s.depth_exr else [])
-    elif p == 'normal':
-        parts = ([f'PNG {s.normal_png[3:]}'] if s.normal_png != 'NONE' else []) + (['EXR'] if s.normal_exr else [])
-    elif p == 'object_id':
-        parts = (['PNG 16'] if s.id_png else []) + (['EXR'] if s.id_exr else [])
-    else:
-        parts = ['PNG 8']
-    return ' + '.join(parts)
+    return ' + '.join(f.replace('PNG', 'PNG ') for f in props.pass_formats(s, p))
 
 
 def text_width(text):
@@ -142,7 +120,6 @@ class VIEWPRISM_PT_main(bpy.types.Panel):
         self.layout.menu('VIEWPRISM_MT_panel_menu', text='', icon='DOWNARROW_HLT')
 
     def draw(self, context):
-        props.init_session_settings(context)
         s = props.settings(context)
         layout = self.layout
         self.draw_passes(context, layout, s)
@@ -164,7 +141,7 @@ class VIEWPRISM_PT_main(bpy.types.Panel):
             sub.operator('viewprism.preview_hide', text='', icon='PANEL_CLOSE')
         shown = preview.overlay_pass(context.area)
         col = layout.column(align=True)
-        for p, flag, popover in PASS_ROWS:
+        for p, flag in props.PASS_FLAGS.items():
             on = getattr(s, flag)
             row = col.row(align=True)
             split = row.split(factor=0.47, align=True)
@@ -180,8 +157,8 @@ class VIEWPRISM_PT_main(bpy.types.Panel):
             eye.alignment = 'RIGHT'
             op = eye.operator('viewprism.preview_show', text='', icon='HIDE_OFF', depress=shown == p)
             op.pass_name = p
-            if popover:
-                eye.popover(popover, text='', icon='PREFERENCES')
+            if p in PASS_POPOVERS:
+                eye.popover(PASS_POPOVERS[p], text='', icon='PREFERENCES')
             else:
                 eye.label(text='', icon='BLANK1')
 
@@ -258,7 +235,7 @@ class VIEWPRISM_PT_main(bpy.types.Panel):
     # -- Export + result -----------------------------------------------------------------------------
     @staticmethod
     def draw_export(context, layout, s):
-        n = len(operators.selected_passes(s))
+        n = len(props.selected_passes(s))
         label = iface('Export 1 Pass') if n == 1 else iface('Export {} Passes').format(n) if n else iface('Export')
         row = layout.row(align=True)
         row.scale_y = 1.5

@@ -62,20 +62,21 @@ current view once on the GPU and writes the data passes directly:
 1. **Passes**: tick what to export: **Depth**, **Normal**, **Object ID**, **Mask**. Each row shows the
    files it writes (e.g. `PNG 8 + EXR`). The **eye** shows that pass over the viewport (display only;
    click it again to hide it). The **gear** opens every setting of that pass: file types and bit depth,
-   depth range and colours, normal axes, ID mode.
+   depth range and colors, normal axes, ID mode.
 2. **Size**: **View** (viewport size × scale, or the render size in camera view) or **Custom**
    (width with the view's aspect, or width × height as a centred crop). The camera button chooses
    whether camera view exports the exact camera frame.
 3. **Output**: folder (default `//viewprism/` next to the saved .blend), name and numbering. The box
    below lists exactly the files **Export** will write. Names that already exist are marked, and
    Export stays disabled until you choose *Add Number*, *Overwrite* or another name.
-4. **Export N Passes** writes them. **Export As…** chooses the folder and name; the view is captured
+4. **Export N Passes** writes them. **Export As...** chooses the folder and name; the view is captured
    when you open the file browser.
 
 The preview also shows small **thumbnails of all four passes** in the lower left corner of the
 viewport, from the same capture. When the view or the scene changes, the preview is drawn darker and
 says it is outdated. Refresh it, or turn on **Auto Refresh** (*Preview* sub-panel), which re-captures
-once the view is still. The panel is available in English and Japanese; it follows Blender's interface
+once the view is still and turns itself off in scenes where one preview takes longer than 3 seconds.
+The panel is available in English and Japanese; it follows Blender's interface
 language.
 
 ## Output
@@ -104,9 +105,8 @@ you choose and the camera geometry can still reveal what is in your scene.
 **Safe writing.** Existing files are never replaced unless you choose *Name Only + Overwrite*, even
 if another program creates a file with the same name while ViewPrism is writing. Automatic numbering
 reserves its number, so several Blender instances exporting into the same folder do not collide. On
-drives without hard links (FAT/exFAT USB drives, some network shares) the system's atomic no-replace
-rename is used where available; otherwise an exclusive placeholder, which still never replaces existing
-files or other ViewPrism exports.
+macOS and Linux, drives without hard links (FAT/exFAT USB drives, some network shares) use an exclusive
+placeholder, which still never replaces existing files or other ViewPrism exports.
 
 In a free orthographic viewport the depth origin is moved back to the near clipping plane so all depths
 are positive (recorded in the metadata). In camera view the depth is measured from the camera like the

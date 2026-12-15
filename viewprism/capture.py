@@ -49,7 +49,7 @@ class GPUCaptureError(CaptureError):
 
 
 class ResourceLimitError(RequestError):
-    """Not enough free memory for the requested size (see resources.check)."""
+    """Not enough free memory for the requested size or for the scene (see resources.py)."""
 
 
 class GPUContextError(CaptureError):
@@ -136,6 +136,19 @@ def _ensure_gpu_context(context):
     remember_windows(context)
 
 
+def _in_view(items, meshes, view, projection):
+    """(items, model-view matrices, meshes) without what cannot touch the image: a close view of a large
+    scene then uploads and draws only what it shows. IDs, warnings and statistics are not affected."""
+    if not items:
+        return items, np.empty((0, 4, 4)), meshes
+    modelviews = view @ np.array([it.matrix for it in items])
+    index = {key: i for i, key in enumerate(meshes)}
+    boxes = np.array([(m.lo, m.hi) for m in meshes.values()], np.float64)[[index[it.mesh_key] for it in items]]
+    keep = ~proj.outside_view(projection, modelviews, boxes[:, 0], boxes[:, 1])
+    items = [it for it, k in zip(items, keep.tolist()) if k]
+    return items, modelviews[keep], {it.mesh_key: meshes[it.mesh_key] for it in items}
+
+
 def capture(context, request, *, memory_checked=False, _after_draw=None):
     """memory_checked=True: the caller already ran the (stricter) capture + export memory check and
     reports its warning, so the capture-only check is skipped instead of warning twice."""
@@ -160,22 +173,25 @@ def capture(context, request, *, memory_checked=False, _after_draw=None):
     kind, near, far = proj.clip_range(req['projection'])
     depth_params = proj.depth_mapping(req['projection'])
 
-    items, meshes, warnings, stats = scene_geometry.collect(
-        depsgraph, view_layer, space, normal_mode=req['normal_mode'], id_mode=req['id_mode'])
+    try:
+        items, meshes, warnings, stats = scene_geometry.collect(
+            depsgraph, view_layer, space, normal_mode=req['normal_mode'], id_mode=req['id_mode'])
+    except resources.ResourceError as exc:
+        raise ResourceLimitError(str(exc)) from exc
     keys = sorted({it.key for it in items})
     if len(keys) > encode.ID_GPU_MAX:
         raise CaptureError(f'{len(keys)} ids exceed the supported maximum of {encode.ID_GPU_MAX}')
     ids = {k: i + 1 for i, k in enumerate(keys)}
     for it in items:
         it.id = ids[it.key]
+    items, modelviews, meshes = _in_view(items, meshes, req['view'], req['projection'])
     t_collect = time.perf_counter()
 
     try:
         sh = gpu_draw.shader()
         batches = gpu_draw.make_batches(meshes, sh)
-        meshes = None
         t_upload = time.perf_counter()
-        geom, ident = gpu_draw.render(w, h, req['view'], req['projection'], items, batches,
+        geom, ident = gpu_draw.render(w, h, req['projection'], items, modelviews, batches,
                                       depth_params, _after_draw=_after_draw)
     except RuntimeError as exc:
         if 'GPU context' in str(exc):

@@ -26,6 +26,7 @@ ap.add_argument('--repo', required=True)
 ap.add_argument('--out', required=True)
 a = ap.parse_args(sys.argv[sys.argv.index('--') + 1:])
 sys.path.insert(0, os.path.abspath(a.repo))
+sys.path.insert(0, os.path.join(os.path.abspath(a.repo), 'tools'))
 OUT = os.path.abspath(a.out)
 
 
@@ -91,8 +92,9 @@ def scene():
 
 def grid_image(stem_dir, stem):
     import numpy as np
+    from image_decoders import decode_png
     from viewprism import encode, png
-    rd = lambda n: png.decode(open(os.path.join(stem_dir, f'{stem}_{n}'), 'rb').read())[0]
+    rd = lambda n: decode_png(open(os.path.join(stem_dir, f'{stem}_{n}'), 'rb').read())[0]
     depth = rd('depth.png')[..., 0]
     normal = rd('normal.png')
     ids = rd('id.png')[..., 0]

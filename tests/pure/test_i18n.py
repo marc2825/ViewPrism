@@ -4,12 +4,13 @@
 
 Strings are collected from the source with `ast`: iface()/rpt() arguments, property names and
 descriptions, enum item names and descriptions, bl_label/bl_description, popover titles and the
-label tables (PASS_LABELS, LABELS, FILE_NOTES)."""
+label table FILE_NOTES."""
 import ast
 import os
 import re
 import sys
 import unittest
+from unittest import mock
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 sys.path.insert(0, ROOT)
@@ -52,7 +53,7 @@ def collect():
                     names.add(_const(value))
                 if target == 'bl_description' and _const(value):
                     tips.add(_const(value))
-                if target in ('PASS_LABELS', 'LABELS', 'FILE_NOTES') and isinstance(value, ast.Dict):
+                if target == 'FILE_NOTES' and isinstance(value, ast.Dict):
                     names.update(_const(v) for v in value.values if _const(v))
     return names, tips
 
@@ -115,6 +116,8 @@ class Messages(unittest.TestCase):
             out.append(_raised(resources.check, 7680, 4320, export=export_too, memory=dict(physical=None, commit=1)))
             out.append(resources.check(7680, 4320, export=export_too,
                                        memory=dict(physical=need // 2, commit=10 ** 13))['warning'])
+        with mock.patch.object(resources, 'available_memory', lambda: dict(commit=10 ** 9)):
+            out.append(_raised(resources.GeometryGuard().add, 10 ** 9))
         out += ['Run ViewPrism from a 3D Viewport', 'The 3D Viewport is too small', 'Camera view without an active camera',
                 'The 3D Viewport used for this export was closed or changed; run the export again',
                 'resolution 20000x100 exceeds the maximum side of 16384 px',

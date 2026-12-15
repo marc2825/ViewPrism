@@ -15,10 +15,9 @@ to gl_FragDepth; see projection.depth_mapping. All push constants fit in 128 byt
 import numpy as np
 
 _shader = None
-_shader_error = None
-_targets = None             # reused render targets: (size, fb, tex_geom, tex_id, tex_depth, last_use)
-KEEP_MAX_PIXELS = 2_100_000 # keep targets up to ~1080p between captures (avoids GPU allocation churn)
-IDLE_RELEASE = 30.0         # seconds without a capture before kept targets are freed
+_targets = None              # reused render targets: (size, (tex_geom, tex_id, tex_depth), time of last use)
+KEEP_MAX_PIXELS = 2_100_000  # keep targets up to ~1080p between captures (avoids GPU allocation churn)
+IDLE_RELEASE = 30.0          # seconds without a capture before kept targets are freed
 
 _VERT = """
 void main()
@@ -65,13 +64,9 @@ void main()
 """
 
 
-class GPUCaptureError(RuntimeError):
-    pass
-
-
 def shader():
     """Compile once per session (requires an active GPU context)."""
-    global _shader, _shader_error
+    global _shader
     if _shader is not None:
         return _shader
     import gpu
@@ -95,8 +90,7 @@ def shader():
     try:
         _shader = gpu.shader.create_from_info(info)
     except Exception as exc:
-        _shader_error = str(exc)
-        raise GPUCaptureError(f'shader compilation failed: {exc}') from exc
+        raise RuntimeError(f'shader compilation failed: {exc}') from exc
     return _shader
 
 
@@ -115,7 +109,7 @@ def _idle_release():
     import time
     if _targets is None:
         return None
-    left = IDLE_RELEASE - (time.monotonic() - _targets[5])
+    left = IDLE_RELEASE - (time.monotonic() - _targets[2])
     if left > 0:
         return left
     release_targets()
@@ -134,8 +128,8 @@ def _get_targets(width, height):
     import gpu
     global _targets
     if _targets is not None and _targets[0] == (width, height):
-        _targets = _targets[:5] + (time.monotonic(),)
-        tex_geom, tex_id, tex_depth = _targets[2:5]
+        _targets = (*_targets[:2], time.monotonic())
+        tex_geom, tex_id, tex_depth = _targets[1]
     else:
         _targets = None
         tex_geom = gpu.types.GPUTexture((width, height), format='RGBA32F')
@@ -143,7 +137,7 @@ def _get_targets(width, height):
         tex_depth = gpu.types.GPUTexture((width, height), format='DEPTH_COMPONENT32F')
         if width * height <= KEEP_MAX_PIXELS:
             import bpy
-            _targets = ((width, height), None, tex_geom, tex_id, tex_depth, time.monotonic())
+            _targets = ((width, height), (tex_geom, tex_id, tex_depth), time.monotonic())
             if not bpy.app.timers.is_registered(_idle_release):
                 bpy.app.timers.register(_idle_release, first_interval=IDLE_RELEASE, persistent=True)
     fb = gpu.types.GPUFrameBuffer(depth_slot=tex_depth, color_slots=(tex_geom, tex_id))
@@ -151,10 +145,9 @@ def _get_targets(width, height):
 
 
 def free_resources():
-    global _shader, _shader_error
+    global _shader
     release_targets()
     _shader = None
-    _shader_error = None
 
 
 def _as_array(buf):
@@ -166,19 +159,26 @@ def _as_array(buf):
 
 
 def make_batches(meshes, sh):
+    """dict mesh key -> GPU batch. Empties `meshes` on the way, so that a large scene is not in memory
+    twice."""
     from gpu_extras.batch import batch_for_shader
-    return {k: batch_for_shader(sh, 'TRIS', {'pos': m.pos, 'nor': m.nor}, indices=m.tris)
-            for k, m in meshes.items()}
+    batches = {}
+    while meshes:
+        key, m = meshes.popitem()
+        batches[key] = batch_for_shader(sh, 'TRIS', {'pos': m.pos, 'nor': m.nor}, indices=m.tris)
+    return batches
 
 
-def render(width, height, view, projection, items, batches, depth_params, *, _after_draw=None):
-    """Draw and read back. Returns (geom (H,W,4) float32, ident (H,W,4) float32), top-left rows.
+def render(width, height, projection, items, modelviews, batches, depth_params, *, _after_draw=None):
+    """Draw `items`, each with its model-view matrix (N,4,4), and read back. Returns
+    (geom (H,W,4) float32, ident (H,W,4) float32), top-left rows.
 
-    GPU state (depth test/mask, blend, viewport, framebuffer) is restored on success and
-    on failure. ``_after_draw`` is a test seam (fault injection) called after drawing.
+    GPU state (depth test/mask, blend, viewport, framebuffer) is restored on success and on
+    failure; face culling is left at Blender's default. ``_after_draw`` is a test seam (fault
+    injection) called after drawing.
     """
     import gpu
-    from mathutils import Matrix, Vector
+    from mathutils import Matrix
 
     sh = shader()
     mode, dnear, dscale = depth_params
@@ -196,15 +196,16 @@ def render(width, height, view, projection, items, batches, depth_params, *, _af
                 gpu.state.depth_test_set('LESS')
                 gpu.state.depth_mask_set(True)
                 gpu.state.blend_set('NONE')
+                # Blender has no getter for face culling, so it cannot be restored; NONE is its default.
                 gpu.state.face_culling_set('NONE')
                 sh.bind()
                 sh.uniform_float('ProjectionMatrix', proj)
-                for it in items:
-                    mv = view @ it.matrix
-                    sh.uniform_float('MVRow0', Vector(mv[0].tolist()))
-                    sh.uniform_float('MVRow1', Vector(mv[1].tolist()))
-                    sh.uniform_float('MVRow2', Vector(mv[2].tolist()))
-                    sh.uniform_float('Params', Vector((dnear, dscale, float(mode), float(it.id))))
+                uniform, mode = sh.uniform_float, float(mode)
+                for it, (row0, row1, row2, _) in zip(items, modelviews.tolist()):
+                    uniform('MVRow0', row0)
+                    uniform('MVRow1', row1)
+                    uniform('MVRow2', row2)
+                    uniform('Params', (dnear, dscale, mode, float(it.id)))
                     batches[it.mesh_key].draw(sh)
                 if _after_draw is not None:
                     _after_draw()
@@ -219,7 +220,6 @@ def render(width, height, view, projection, items, batches, depth_params, *, _af
                 gpu.state.depth_test_set(prev_depth_test)
                 gpu.state.depth_mask_set(prev_depth_mask)
                 gpu.state.blend_set(prev_blend)
-                gpu.state.face_culling_set('NONE')
         # Views (no copy) flipped to top-left row order; the caller builds new output arrays.
         geom = _as_array(buf_geom).reshape(height, width, 4)[::-1]
         ident = _as_array(buf_id).reshape(height, width, 4)[::-1]

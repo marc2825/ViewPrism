@@ -6,24 +6,24 @@
 * The whole batch is checked for collisions *before* anything is written; existing
   files are never overwritten unless the caller explicitly allows it.
 * Every file is written to a temporary sibling and then published atomically: without
-  overwrite through a no-replace rename (Windows) or a hard link (elsewhere); both fail if
-  anything exists at the name, so a file created by another writer in the meantime is never
-  replaced. File systems without hard links (FAT/exFAT, some network shares) use an exclusive
-  placeholder instead. With overwrite: ``os.replace``.
+  overwrite through ``os.rename`` (Windows, never replaces) or a hard link (elsewhere); both
+  fail if anything exists at the name, so a file created by another writer in the meantime is
+  never replaced. File systems without hard links (FAT/exFAT, some network shares) use an
+  exclusive placeholder instead. With overwrite: ``os.replace``.
 * Automatic numbering reserves its number with an exclusive lock file, so concurrent exports
   (also from other Blender processes) never pick the same name.
 * Failures are reported per file with a stable error code and a path-free message for
   shareable metadata; the detailed exception text stays local.
 """
-import ctypes
-import ctypes.util
 import errno
 import json
 import os
 import re
 import secrets
-import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
+
+from .encode import EncodeError, IdOverflowError
 
 SUFFIX = {'depth': 'depth', 'normal': 'normal', 'object_id': 'id', 'mask': 'mask'}
 FORMATS = {
@@ -79,7 +79,7 @@ def output_items(passes):
     key is e.g. 'depth:PNG8'. Raises ExportError for unsupported formats or two PNG formats
     of the same pass (they would share a file name)."""
     items = []
-    for p in ('depth', 'normal', 'object_id', 'mask'):
+    for p in FORMATS:
         fmts = list(passes.get(p, ()))
         for f in fmts:
             if f not in FORMATS[p]:
@@ -193,11 +193,10 @@ def _publish_no_clobber(tmp, path):
       even a dangling link, is at `path`. One step, so nothing is left behind.
     * Elsewhere: a hard link fails the same way; the temporary name is then removed. Once the link
       exists the file is published, so a failure to remove the temporary name is not an export error.
-    * File systems without hard links (FAT/exFAT, some network shares): the platform's no-replace
-      rename (Linux renameat2 RENAME_NOREPLACE, macOS renamex_np RENAME_EXCL), which is atomic too.
-    * Only if the file system supports neither: an exclusive placeholder (see _publish_via_placeholder).
-      Files that already exist and other ViewPrism exports are still never replaced; the remaining gap
-      is a program that itself *replaces* the placeholder in the microseconds before it is swapped.
+    * File systems without hard links (FAT/exFAT, some network shares): an exclusive placeholder (see
+      _publish_via_placeholder). Files that already exist and other ViewPrism exports are still never
+      replaced; the remaining gap is a program that itself *replaces* the empty placeholder in the
+      microseconds before it is swapped.
     """
     name = os.path.basename(path)
     if os.name == 'nt':
@@ -211,11 +210,6 @@ def _publish_no_clobber(tmp, path):
     except FileExistsError:
         raise CollisionError([name])
     except (OSError, NotImplementedError, AttributeError):
-        try:
-            if _rename_noreplace(tmp, path):
-                return
-        except FileExistsError:
-            raise CollisionError([name])
         _publish_via_placeholder(tmp, path)
         return
     try:
@@ -224,52 +218,8 @@ def _publish_no_clobber(tmp, path):
         pass                                  # published; at worst a second name for the same data stays
 
 
-_NOREPLACE = {}
-
-
-def _libc():
-    if 'libc' not in _NOREPLACE:
-        try:
-            _NOREPLACE['libc'] = ctypes.CDLL(ctypes.util.find_library('c') or None, use_errno=True)
-        except (OSError, TypeError):
-            _NOREPLACE['libc'] = None
-    return _NOREPLACE['libc']
-
-
-def _rename_noreplace(src, dst):
-    """Atomic rename that fails if `dst` exists. True when done, False when the platform or the file
-    system has no such rename (the caller falls back), FileExistsError when `dst` exists."""
-    if os.name == 'nt':
-        return False                          # Windows uses os.rename, which never replaces
-    libc = _libc()
-    if libc is None:
-        return False
-    if sys.platform.startswith('linux'):
-        fn = getattr(libc, 'renameat2', None)
-        args = (-100, os.fsencode(src), -100, os.fsencode(dst), 1)        # AT_FDCWD, RENAME_NOREPLACE
-        argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint]
-    elif sys.platform == 'darwin':
-        fn = getattr(libc, 'renamex_np', None)
-        args = (os.fsencode(src), os.fsencode(dst), 0x4)                  # RENAME_EXCL
-        argtypes = [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_uint]
-    else:
-        return False
-    if fn is None:
-        return False
-    fn.argtypes, fn.restype = argtypes, ctypes.c_int
-    if fn(*args) == 0:
-        return True
-    err = ctypes.get_errno()
-    if err == errno.EEXIST:
-        raise FileExistsError(err, os.strerror(err), dst)
-    if err in (errno.EINVAL, errno.ENOSYS, errno.ENOTSUP, getattr(errno, 'EOPNOTSUPP', errno.ENOTSUP)):
-        return False
-    raise OSError(err, os.strerror(err), dst)
-
-
 def _publish_via_placeholder(tmp, path, _before_replace=None):
-    """Last resort without hard links or a no-replace rename: create an empty placeholder exclusively
-    (fails if anything exists), check right before the swap that the placeholder is still ours (same
+    """Publication without hard links: create an empty placeholder exclusively (fails if anything exists), check right before the swap that the placeholder is still ours (same
     file, still empty) and then replace it atomically. `_before_replace` is a test seam."""
     name = os.path.basename(path)
     try:
@@ -349,9 +299,7 @@ _MESSAGES = {
 
 
 def error_code(exc):
-    from .encode import EncodeError, IdOverflowError
-    import errno
-    if isinstance(exc, CollisionError) or isinstance(exc, FileExistsError):
+    if isinstance(exc, (CollisionError, FileExistsError)):
         return 'exists'
     if isinstance(exc, IdOverflowError):
         return 'id_overflow'
@@ -376,17 +324,24 @@ def safe_message(code):
     return _MESSAGES.get(code, _MESSAGES['internal_error'])
 
 
+# Absolute paths in free text: Windows drive (not the "s:/" of a URL), UNC, POSIX and home-relative.
+_PATH_START = r'(?:(?<![A-Za-z])[A-Za-z]:[\\/]|\\\\|(?<![\w.~:/-])/(?=[^\s/])|~[\\/])'
+_WORD = r'[^\s"\'<>]*'                          # a path up to the first space or quote
+_NAME = r'[^\\/\n"\'<>|*?,;:]*'                 # more of the same path after a space
 _ABS_PATHS = [
-    re.compile(r'(?:(?<![A-Za-z])[A-Za-z]:[\\/]|\\\\)[^\s"\'<>|*?]*'),  # Windows drive or UNC paths
-    re.compile(r'(?<![\w.~:/-])/[^\s/"\'<>]+(?:/[^\s/"\'<>]*)*'),  # POSIX absolute paths (1+ segments)
-    re.compile(r'~[\\/][^\s"\'<>]*'),                                  # home-relative paths
+    # In quotes (how Python reports file names): everything between them, whatever it contains.
+    (re.compile(rf'(["\']){_PATH_START}.*?\1'), r'\1<path>\1'),
+    # Bare: a space continues the path when another separator follows, and the last name runs to its
+    # file extension ("/a b/c d.png is locked"); otherwise the path ends at the space.
+    (re.compile(rf'{_PATH_START}{_WORD}(?: {_NAME}[\\/]{_WORD})*(?: {_NAME}\.\w{{1,8}}\b)?'), '<path>'),
 ]
 
 
 def redact_paths(text):
-    """Replace absolute file system paths in free text with <path>."""
-    for rx in _ABS_PATHS:
-        text = rx.sub('<path>', text)
+    """Replace absolute file system paths in free text with <path>. When a name with spaces leaves the
+    end of a path unclear, more is removed rather than less."""
+    for rx, replacement in _ABS_PATHS:
+        text = rx.sub(replacement, text)
     return text
 
 
@@ -412,6 +367,11 @@ def write_batch(the_plan, producers, workers=4):
 
     Writes every planned file, continuing after individual failures.
     Returns dict(written=[name], failed=[Failure]).
+
+    Files are encoded in worker threads because zlib and NumPy release the GIL (about twice as fast).
+    This is safe inside Blender: the calling thread blocks until the pool has shut down, so no thread
+    runs concurrently with Blender or outlives the operator, and the workers only see NumPy arrays and
+    file paths, never bpy.
     """
     written, failed = [], []
     directory = os.path.dirname(the_plan['files'][0][2]) if the_plan['files'] else None
@@ -432,8 +392,6 @@ def write_batch(the_plan, producers, workers=4):
 
     files = the_plan['files']
     if len(files) > 1 and workers > 1:
-        # Encoders are pure NumPy/zlib (release the GIL); files are independent.
-        from concurrent.futures import ThreadPoolExecutor
         with ThreadPoolExecutor(max_workers=min(workers, len(files))) as pool:
             results = list(pool.map(one, files))
     else:

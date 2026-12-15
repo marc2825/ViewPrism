@@ -14,9 +14,16 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import time
 
 HERE = Path(__file__).resolve().parent
 SUITES = {'gui': HERE / 'blender' / 'gui_suite.py', 'package': HERE / 'blender' / 'package_suite.py'}
+
+
+def crash_reports(since):
+    """Text of the crash reports Blender wrote to the temporary directory since then."""
+    reports = [p for p in Path(tempfile.gettempdir()).glob('*.crash.txt') if p.stat().st_mtime >= since - 1]
+    return ''.join(f'\n===== {p.name}\n' + p.read_text(encoding='utf-8', errors='replace') for p in sorted(reports))
 
 
 def run(blender, suite, out, timeout, backend, only, extra):
@@ -35,12 +42,18 @@ def run(blender, suite, out, timeout, backend, only, extra):
         cmd += ['--only', only]
     cmd += extra
     print('Running', suite, cmd, flush=True)
+    start = time.time()
     try:
         with log.open('w', encoding='utf-8') as fh:
             code = subprocess.run(cmd, stdout=fh, stderr=subprocess.STDOUT, timeout=timeout, env=env).returncode
     except (OSError, subprocess.TimeoutExpired) as exc:
         print(f'{suite}: FAIL ({exc}); log {log}')
         return False
+    crash = crash_reports(start) if code else ''
+    if crash:
+        with log.open('a', encoding='utf-8') as fh:
+            fh.write(crash)
+        print(f'{suite}: Blender crashed, its report is at the end of the log')
     try:
         data = json.loads(result.read_text(encoding='utf-8'))
     except (OSError, ValueError) as exc:

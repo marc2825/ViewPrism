@@ -35,7 +35,7 @@ person must still do are marked **NOT TESTED (manual)**.
 
 Detailed steps in Japanese: `docs/EXTENSION_SUBMISSION.ja.md` §2.
 
-1. Install `viewprism-0.3.0.zip` from the v0.3.0 GitHub release (Edit › Preferences › Get Extensions ›
+1. Install `viewprism-0.3.1.zip` from the v0.3.1 GitHub release (Edit › Preferences › Get Extensions ›
    Install from Disk) in Blender 4.5 or 5.3.
 2. Open a real project, then in N panel › ViewPrism check the per-pass rows:
    - The checkboxes change the file summary and the Export button text.
@@ -45,7 +45,7 @@ Detailed steps in Japanese: `docs/EXTENSION_SUBMISSION.ja.md` §2.
 3. File list:
    - The files listed under Output are the files Export writes (saved .blend, `//viewprism/`).
    - With *Name Only* and an existing name, Export is disabled and says why.
-4. Export As… saves; cancelling writes nothing.
+4. Export As... saves; cancelling writes nothing.
 5. Preview:
    - After orbiting, the preview turns darker and says it is outdated.
    - Refresh, or Auto Refresh, updates it without stutter in a heavy scene.
@@ -54,7 +54,9 @@ Detailed steps in Japanese: `docs/EXTENSION_SUBMISSION.ja.md` §2.
    - Nothing is cut off at the default sidebar width.
 7. Open the PNG/EXR files in the tools you actually use (e.g. image viewer, Krita/GIMP, Nuke, ComfyUI).
 8. Undo history and the scene should be unchanged (Edit › Undo History shows no ViewPrism entries).
-9. Note anything confusing in the panel; report back (issue #17 collects UI ideas).
+9. Save the settings as defaults (panel menu). They are used after restarting Blender, after opening
+   another .blend and after File › New.
+10. Note anything confusing in the panel; report back (issue #17 collects UI ideas).
 
 Automated equivalents for the panel:
 

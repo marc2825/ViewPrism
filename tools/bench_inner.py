@@ -31,6 +31,7 @@ ap.add_argument('--width', type=int, default=1920)
 ap.add_argument('--height', type=int, default=1080)
 a = ap.parse_args(sys.argv[sys.argv.index('--') + 1:])
 sys.path.insert(0, a.repo)
+sys.path.insert(0, os.path.join(a.repo, 'tools'))
 
 
 def view3d():
@@ -160,7 +161,7 @@ def main():
     import importlib
     import viewprism
     viewprism.register()
-    vp = {m: importlib.import_module(f'viewprism.{m}') for m in ('capture', 'viewport', 'writer', 'exr')}
+    vp = {m: importlib.import_module(f'viewprism.{m}') for m in ('capture', 'viewport', 'writer')}
     import gpu
     info = dict(blender=bpy.app.version_string, scene=a.scene,
                 gpu={k: getattr(gpu.platform, k)() for k in ('backend_type_get', 'renderer_get', 'version_get')})
@@ -206,8 +207,9 @@ def main():
         info['render_engines'] = {k: dict(render_s=v['render_s']) for k, v in engines.items()}
         info['cycles_device'] = bpy.context.scene.cycles.device if 'CYCLES' in engines else None
         if 'CYCLES' in engines:
+            from image_decoders import decode_exr
             raw = open(engines['CYCLES']['file'], 'rb').read()
-            ch, hdr = vp['exr'].decode(raw)
+            ch, hdr = decode_exr(raw)
             names = hdr['channels']
             info['cycles_channels'] = names
             zkey = next(n for n in names if n.endswith('Depth.Z'))

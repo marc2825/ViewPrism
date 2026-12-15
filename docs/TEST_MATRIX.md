@@ -16,6 +16,8 @@ Full report with untested configurations and reproduction commands: [`QA_REPORT.
 
 | Environment | Pure | Harness bg | Harness GPU | GUI suite | Build | Package | Stress / bench |
 |---|---|---|---|---|---|---|---|
+| v0.3.1: Windows 11, Blender 5.3.1, RTX 3060 Ti, **Vulkan** | 106 PASS | PASS | PASS | 27/27 PASS | PASS | PASS | stress PASS |
+| v0.3.1: the same, **OpenGL 4.6** | (same) | PASS | PASS | 27/27 PASS | — | — | stress PASS |
 | Windows 11, Blender 5.3.0, RTX 3060 Ti, **Vulkan** | 100 PASS | PASS | PASS | 26/26 PASS | PASS | PASS | done |
 | Windows 11, Blender 5.3.0, RTX 3060 Ti, **OpenGL 4.6** | (same) | PASS | PASS | 26/26 PASS | — | — | stress done |
 | CI: Ubuntu, Blender **4.5.17 LTS**, 5.0.1, 5.1.2, 5.2.5, 5.3.0; Mesa llvmpipe **OpenGL 4.5** (software) | PASS | PASS | PASS | 26/26 PASS | PASS | PASS | — |
@@ -24,7 +26,10 @@ Full report with untested configurations and reproduction commands: [`QA_REPORT.
 | CI: secrets (gitleaks all refs + canary) and privacy scan (tree + history) | PASS | | | | | | |
 | Windows + Blender 4.5 **with a GPU**; macOS / Metal; AMD / Intel GPUs; Linux hardware drivers | **NOT TESTED** (issue #9) | | | | | | |
 
-Evidence: local Windows run [`docs/evidence/2026-11-27-v0.3.0/SUMMARY.md`](evidence/2026-11-27-v0.3.0/SUMMARY.md) (v0.3.0; v0.2.0: [`2026-11-27`](evidence/2026-11-27/SUMMARY.md)); CI runs of the
+Rows without a version are v0.3.0 results; v0.3.1 has not been through CI yet.
+
+Evidence: local Windows runs of [v0.3.1](evidence/2026-12-16-v0.3.1/SUMMARY.md), [v0.3.0](evidence/2026-11-27-v0.3.0/SUMMARY.md)
+and [v0.2.0](evidence/2026-11-27/SUMMARY.md); CI runs of the
 PR that closed issue #5 in [`docs/evidence/ci-2026-11-26/`](evidence/ci-2026-11-26/). Every CI run uploads its
 evidence as an artifact (`.github/workflows/ci.yml`).
 
@@ -46,6 +51,7 @@ evidence as an artifact (`.github/workflows/ci.yml`).
 | pure: file names / collisions | `test_export.Names.*`, `Writing.test_atomic_no_overwrite` |
 | pure: metadata | `test_export.EndToEnd.test_all_outputs_roundtrip` (content, no absolute paths), `test_id_overflow_fails_only_that_file` |
 | CPU reference vs. small analytic cases | `test_codecs` (hand-built PNG with Average/Paeth filters, EXR byte layout, hand-built multi-part EXR) |
+| verification decoders on damaged files | `test_codecs.MalformedInput.*` (every truncation and wrong attribute is a `DecodeError`, never a hang) |
 | GPU: empty scene | `t_empty_scene` |
 | GPU: local view | `t_local_view` |
 | GPU: collection exclusion (+ hidden collection, hide, viewport-disabled, wire display) | `t_visibility` |
@@ -53,12 +59,14 @@ evidence as an artifact (`.github/workflows/ci.yml`).
 | GPU: collection / geometry instances | `t_instances` (collection instances + geometry-nodes instances, 3 ID modes) |
 | GPU: negative scale | `t_modifier_and_scale` (mirrored closed cube keeps outward normal) |
 | GPU: orthographic / perspective from a real viewport | `t_viewport_matrices` (expected pixel from `RegionView3D.perspective_matrix`, depth from `view_matrix`) |
-| GPU: camera view | `t_camera_view` (`world_to_camera_view` + rays from `Camera.view_frame`, lens shift) |
+| GPU: camera view | `t_camera_view` (size compared with a real Workbench render at uneven percentages; `world_to_camera_view` + rays from `Camera.view_frame`, lens shift) |
 | GPU: repeated capture | `t_repeat_and_leak` (60 captures, determinism, memory trend); `tools/stress.py` (8 × 4K with/without redraws) |
 | resources: memory guard | `test_resources.Guard.*` (hard limit on committable memory, soft warning on free RAM, unknown memory), GUI `t_resource_guard` (refusal reaches the operator, nothing written; injected GPU allocation failure → `GPUCaptureError`) |
+| resources: scene geometry | `test_resources.Guard.test_geometry_guard`, GUI `t_resource_guard` (a scene that does not fit into memory is refused) |
+| large scenes: same image with less work | `t_large_scene_savings` (shared meshes uploaded once, own modifiers respected, objects outside the image not drawn but listed), `test_projection.OutsideView.*` (no box with a visible point is ever dropped) |
 | resources: chunked encoders | `test_resources.ChunkedEncoders.*` (bit-identical to the unchunked reference, streamed PNG, odd EXR block heights) |
 | resources: 4K / 8K / 40 000 instances / GPU failure recovery | `tools/stress.py` → `docs/evidence/2026-11-26-stress/` |
-| preview responsiveness | `t_preview_debounce` (no capture while navigating or editing; one refresh after stillness), `t_preview_stays_current` (add-on setting changes keep the preview current; scene changes mark it outdated) |
+| preview responsiveness | `t_preview_debounce` (no capture while navigating or editing; one refresh after stillness; Auto Refresh stops when a preview is too slow), `t_preview_stays_current` (add-on setting changes keep the preview current; scene changes mark it outdated) |
 | UI: every panel, popover and menu drawn | `t_panel_states` (10 states incl. Japanese, collisions, no pass/no file type, preview outdated; errors in `draw()` fail the test; Export disabled with a reason when it would fail) |
 | UI: files listed before exporting | `t_planned_files` (prediction == files written; next number; invalid name; unsaved .blend) |
 | UI: four-pass thumbnails and the eye button | `t_preview_thumbnails` (overlay toggle, thumbnails, cost measured), `tools/stress.py` (preview time with/without thumbnails) |
@@ -78,6 +86,8 @@ evidence as an artifact (`.github/workflows/ci.yml`).
 | IO: write permission error | `test_export.Writing.test_unwritable_directory` (real ACL deny via `icacls`), `test_directory_is_a_file` |
 | IO: several files failing | same tests (each file reported), `test_batch_partial_failure_reports_each_file` |
 | packaging: install / disable / re-enable / uninstall | `tests/blender/package_suite.py` (isolated `BLENDER_USER_RESOURCES`) |
+| saved defaults | `package_suite.check_saved_defaults` (used before the panel is drawn, after File › New and after opening a file with its UI) |
+| clean unregister | `t_reregister_clean` (no handler, draw callback or timer left, also when one module fails) |
 | render comparison (method C) | `tools/benchmark.py` (Cycles depth/normal/ID/mask comparison) |
 | precision regression | `t_precision` (5 mm at 100 m, clip 0.01–1000) |
 | geometry deviation warnings | `t_deviation_warnings` (no false positive for a default material) |

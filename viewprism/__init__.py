@@ -14,6 +14,16 @@ def _load():
     return [i18n, props, operators, preview, ui]
 
 
+def _unregister(modules):
+    """Unregister in reverse order. A failure is printed and does not keep the rest registered."""
+    for m in reversed(modules):
+        try:
+            m.unregister()
+        except Exception:
+            import traceback
+            traceback.print_exc()
+
+
 def register():
     global _modules
     mods = _load()
@@ -23,8 +33,7 @@ def register():
             m.register()
             done.append(m)
     except Exception:
-        for m in reversed(done):
-            m.unregister()
+        _unregister(done)
         raise
     _modules = mods
     import bpy
@@ -34,11 +43,7 @@ def register():
 
 def unregister():
     global _modules
-    for m in reversed(_modules):
-        m.unregister()
+    from . import gpu_draw
+    _unregister(_modules)
     _modules = []
-    try:
-        from . import gpu_draw
-        gpu_draw.free_resources()
-    except ImportError:
-        pass
+    gpu_draw.free_resources()

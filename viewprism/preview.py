@@ -14,15 +14,15 @@ import time
 import bpy
 import numpy as np
 
-from . import encode, viewport
+from . import capture as cap
+from . import encode, props, viewport
 from .i18n import iface
 
 DEBOUNCE = 0.2          # seconds of stillness (no view change, no depsgraph update) before an auto refresh
 TICK = 0.1
 SLOW_CAPTURE = 0.25     # back off when a preview capture is slower than this
 MAX_SETTLE = 1.0        # upper bound of the stillness wait for slow scenes
-PASSES = ('depth', 'normal', 'object_id', 'mask')
-LABELS = {'depth': 'Depth', 'normal': 'Normal', 'object_id': 'Object ID', 'mask': 'Mask'}
+AUTO_LIMIT = 3.0        # a preview capture slower than this turns Auto Refresh off: it blocks Blender
 THUMB_TEXTURE_HEIGHT = 128   # thumbnails are sampled down to about this many rows before encoding
 THUMB_HEIGHT = 56            # drawn height in UI units (scaled by the UI scale)
 STALE_DIM = 0.35             # opacity factor of an outdated preview
@@ -91,15 +91,14 @@ def display_image(result, pass_name, settings):
     """RGB float32 (H,W,3), top-left rows, for display only."""
     mask = result['mask']
     if pass_name == 'depth':
-        bg = settings.depth_background
-        bg = settings.depth_background_value if bg == 'VALUE' else bg
-        img, _info = encode.normalize_depth(result['depth'], mask, settings.depth_range, settings.depth_near,
-                                            settings.depth_far, settings.depth_near_white, bg)
+        d = props.depth_display(settings)
+        img, _info = encode.normalize_depth(result['depth'], mask, d['range'], d['near'], d['far'],
+                                            d['near_white'], d['background'])
         return np.repeat(img[..., None], 3, axis=-1)
     if pass_name == 'normal':
-        bg = (0.5, 0.5, 1.0) if settings.normal_background == 'FLAT' else (0.0, 0.0, 0.0)
-        sign = np.array([-1 if settings.normal_flip_x else 1, -1 if settings.normal_flip_y else 1, 1], np.float32)
-        return encode.normal_to_rgb(result['normal'] * sign, mask, bg)
+        d = props.normal_display(settings)
+        sign = np.array([-1 if d['flip_x'] else 1, -1 if d['flip_y'] else 1, 1], np.float32)
+        return encode.normal_to_rgb(result['normal'] * sign, mask, d['background'])
     if pass_name == 'object_id':
         return encode.id_colors(result['object_id'], mask).astype(np.float32)
     return np.repeat(mask.astype(np.float32)[..., None], 3, axis=-1)
@@ -109,7 +108,7 @@ def downsample(result, rows=THUMB_TEXTURE_HEIGHT):
     """Every n-th pixel of each pass (nearest neighbour keeps IDs and masks exact)."""
     h = result['mask'].shape[0]
     step = max(1, h // rows)
-    return {p: result[p][::step, ::step] for p in PASSES}
+    return {p: result[p][::step, ::step] for p in cap.PASSES}
 
 
 def _upload(rgb):
@@ -144,7 +143,7 @@ def _rebuild_texture(settings, overlay=True, thumbnails=True):
             state.texture = None
     if thumbnails:
         if settings.preview_thumbnails and state.small is not None:
-            state.thumbs = {p: _upload(_encoded(state.small, p, settings)) for p in PASSES}
+            state.thumbs = {p: _upload(_encoded(state.small, p, settings)) for p in cap.PASSES}
         else:
             state.thumbs = {}
 
@@ -166,14 +165,12 @@ def _tag_redraw():
 def refresh(context, view):
     """Capture at preview resolution for `view` and show it. A new preview starts with the large
     overlay of settings.preview_pass; an existing one keeps its overlay state."""
-    from . import capture as cap
-    from . import props
     settings = props.settings(context)
     starting = not is_showing(view.area)
     state.busy = True
     try:
         request, _src = viewport.build_request(view, context.scene, context.evaluated_depsgraph_get(),
-                                               settings, PASSES, preview=True)
+                                               settings, cap.PASSES, preview=True)
         with context.temp_override(**view.override()):
             result = cap.capture(bpy.context, request)
     finally:
@@ -195,8 +192,7 @@ def refresh(context, view):
     state.message = iface('{} × {} px, {:.0f} ms').format(request['width'], request['height'],
                                                          state.last_seconds * 1000)
     _rebuild_texture(settings)
-    _ensure_draw_handler()
-    _ensure_timer()
+    _attach()
     view.area.tag_redraw()
     return result
 
@@ -204,7 +200,6 @@ def refresh(context, view):
 def show_pass(context, view, pass_name):
     """The eye button of a pass: show it large; the same button again hides the large overlay
     (the thumbnails stay). Starts a preview first if this view has none."""
-    from . import props
     settings = props.settings(context)
     if not is_showing(view.area):
         settings.preview_pass = pass_name
@@ -227,7 +222,6 @@ def show_pass(context, view, pass_name):
 
 def overlay_pass(area):
     """The pass shown large in `area`, or None."""
-    from . import props
     if not (is_showing(area) and state.overlay):
         return None
     return props.settings(bpy.context).preview_pass
@@ -237,6 +231,7 @@ def clear():
     was = state.active
     ptrs = state.pointers
     state.reset()
+    _detach()
     if was:
         try:
             viewport.find(ptrs).area.tag_redraw()
@@ -255,7 +250,6 @@ def settings_changed(context, which='display'):
     """
     if not state.active:
         return
-    from . import props
     settings = props.settings(context)
     if which == 'display':
         if not state.overlay and not settings.preview_thumbnails:
@@ -331,7 +325,7 @@ def _side_insets(ctx):
 
 def thumbnail_layout(region_w, region_h, image_w, image_h, ui, left=0, right=0):
     """Pixel rectangles (x, y, w, h) of the four thumbnail images, lower left, between the toolbar
-    (left) and the sidebar (ight), keeping the image aspect; [] if they do not fit."""
+    (left) and the sidebar (right), keeping the image aspect; [] if they do not fit."""
     margin, gap, label_h = 10 * ui, 6 * ui, 18 * ui
     aspect = image_w / max(1, image_h)
     th = THUMB_HEIGHT * ui
@@ -358,7 +352,6 @@ def _draw():
         return
     import blf
     import gpu
-    from . import props
     settings = props.settings(ctx)
     rw, rh = ctx.region.width, ctx.region.height
     ui = ctx.preferences.system.ui_scale
@@ -377,7 +370,7 @@ def _draw():
             text = iface('Preview updating…') if settings.preview_auto else \
                 iface('Preview outdated: click Refresh or turn on Auto Refresh')
         elif state.overlay:
-            text = iface('Preview: {} (display only)').format(iface(LABELS[settings.preview_pass]))
+            text = iface('Preview: {} (display only)').format(iface(props.PASS_LABELS[settings.preview_pass]))
         else:
             text = ''
         if text:
@@ -398,34 +391,48 @@ def _draw_thumbnails(ctx, settings, rw, rh, ui, gain, left, right):
     w, h = state.size
     rects = thumbnail_layout(rw, rh, w, h, ui, left, right)
     shown = settings.preview_pass if state.overlay else None
-    exported = {'depth': settings.use_depth, 'normal': settings.use_normal,
-                'object_id': settings.use_object_id, 'mask': settings.use_mask}
+    exported = props.selected_passes(settings)
     font = 0
     blf.size(font, 11 * ui)
-    for p, (x, y, tw, th) in zip(PASSES, rects):
+    for p, (x, y, tw, th) in zip(cap.PASSES, rects):
         pad = 2 * ui
         frame = (0.96, 0.76, 0.31, 0.95) if p == shown else (0.0, 0.0, 0.0, 0.6)
         _rect(x - pad, y - 18 * ui, tw + 2 * pad, th + 18 * ui + pad, rw, rh, frame)
         tex = state.thumbs.get(p)
         if tex is not None:
             _draw_image(tex, _ndc(x, y, tw, th, rw, rh), 1.0, gain)
-        label = iface(LABELS[p])
+        label = iface(props.PASS_LABELS[p])
         lw, _lh = blf.dimensions(font, label)
         if lw > tw - 6 * ui:                        # very narrow thumbnails: shorten the label
             label = label[:max(1, int(len(label) * (tw - 6 * ui) / lw))]
-        on = exported[p]
         if p == shown:
             blf.color(font, 0.1, 0.1, 0.1, 1.0)
         else:
-            blf.color(font, 1.0, 1.0, 1.0, 1.0 if on else 0.55)
+            blf.color(font, 1.0, 1.0, 1.0, 1.0 if p in exported else 0.55)
         blf.position(font, x + 4 * ui, y - 13 * ui, 0)
         blf.draw(font, label)
 
 
-def _ensure_draw_handler():
+# ----------------------------------------------------------------------------- handlers
+
+def _attach():
+    """Everything that runs repeatedly exists only while a preview is shown."""
     global _draw_handle
     if _draw_handle is None:
         _draw_handle = bpy.types.SpaceView3D.draw_handler_add(_draw, (), 'WINDOW', 'POST_PIXEL')
+    if _on_depsgraph_update not in bpy.app.handlers.depsgraph_update_post:
+        bpy.app.handlers.depsgraph_update_post.append(_on_depsgraph_update)
+    _ensure_timer()
+
+
+def _detach():
+    """Remove the draw and depsgraph handlers; the timer stops itself at its next tick."""
+    global _draw_handle
+    if _draw_handle is not None:
+        bpy.types.SpaceView3D.draw_handler_remove(_draw_handle, 'WINDOW')
+        _draw_handle = None
+    while _on_depsgraph_update in bpy.app.handlers.depsgraph_update_post:
+        bpy.app.handlers.depsgraph_update_post.remove(_on_depsgraph_update)
 
 
 # ----------------------------------------------------------------------------- auto refresh
@@ -444,7 +451,6 @@ def _tick():
     except viewport.ViewError:
         clear()                     # the source view was closed: release everything
         return None
-    from . import props
     ctx = bpy.context
     settings = props.settings(ctx)
     if not settings.preview_auto:
@@ -468,22 +474,27 @@ def _tick():
         return TICK
     if now - state.change_time < min(MAX_SETTLE, max(DEBOUNCE, state.last_seconds)):
         return TICK
-    from .capture import GPUContextError
     try:
         with ctx.temp_override(**view.override()):
             refresh(bpy.context, view)
-    except GPUContextError:
+    except cap.GPUContextError:
         return 0.5                  # transient (e.g. a window was just closed): retry later
     except Exception as exc:  # never leave a broken timer running
         settings.preview_auto = False
         state.error = iface('Auto Refresh stopped: {}').format(exc)
         _tag_redraw()
         return 0.5
+    if state.last_seconds > AUTO_LIMIT:
+        settings.preview_auto = False
+        state.error = iface('Auto Refresh stopped: {}').format(
+            iface('a preview of this scene takes {:.1f} s. Click Refresh when you need one.').format(state.last_seconds))
+        _tag_redraw()
+        return 0.5
     return max(TICK, min(1.0, state.last_seconds * 4)) if state.last_seconds > SLOW_CAPTURE else TICK
 
 
-@bpy.app.handlers.persistent
 def _on_depsgraph_update(_scene, depsgraph):
+    """Only marks the preview as outdated; the timer captures again later."""
     # Changing an add-on setting (a WindowManager property) also fires this handler, with no updated
     # datablocks: that does not change the scene, so the preview stays current.
     updates = getattr(depsgraph, 'updates', None)
@@ -501,21 +512,16 @@ def _on_load_pre(*_args):
 
 
 def register():
-    bpy.app.handlers.depsgraph_update_post.append(_on_depsgraph_update)
     bpy.app.handlers.load_pre.append(_on_load_pre)
 
 
 def unregister():
-    global _draw_handle, _shader, _batch
-    for lst, fn in ((bpy.app.handlers.depsgraph_update_post, _on_depsgraph_update),
-                    (bpy.app.handlers.load_pre, _on_load_pre)):
-        while fn in lst:
-            lst.remove(fn)
+    global _shader, _batch
+    while _on_load_pre in bpy.app.handlers.load_pre:
+        bpy.app.handlers.load_pre.remove(_on_load_pre)
     while bpy.app.timers.is_registered(_tick):
         bpy.app.timers.unregister(_tick)
-    if _draw_handle is not None:
-        bpy.types.SpaceView3D.draw_handler_remove(_draw_handle, 'WINDOW')
-        _draw_handle = None
+    _detach()
     state.reset()
     _shader = None
     _batch = None

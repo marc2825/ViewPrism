@@ -137,6 +137,40 @@ is an upper bound for ViewPrism.
   cut the 8K export peak from +5.3 GB to +3.7 GB in this scene: the export no longer adds memory on
   top of the capture.
 
+### Large scenes (v0.3.1)
+
+Blender 5.3.1, Vulkan, same machine, 1574 × 888, all passes, median of 5 captures. "Before" is the
+v0.3.1 code without these changes. Depth, normal, ID and mask arrays, the ID map and the warnings are
+bit-identical before and after, also for 42 combinations of ID mode, normal mode and edit mode with
+objects that share a mesh but have their own modifiers or shape keys, and with different meshes made
+and instanced inside geometry nodes.
+
+| Scene | View | Before | After |
+|---|---|---|---|
+| 3000 linked duplicates of a 5120-triangle mesh (15.4 M triangles drawn) | whole scene | 1.77 s | 0.07 s |
+| | close view | 1.72 s | 0.06 s |
+| 12 separate triangle meshes, 3.9 M triangles | whole scene | 1.58 s | 0.55 s |
+| | close view | 1.51 s | 0.24 s |
+| 12 separate quad meshes, 3.8 M triangles | whole scene | 1.19 s | 0.78 s |
+| | close view | 1.20 s | 0.54 s |
+| 4000 separate small meshes | whole scene | 0.32 s | 0.23 s |
+| | close view | 0.31 s | 0.17 s |
+| 40 000 instances of one mesh | whole scene | 0.40 s | 0.31 s |
+| | close view | 0.36 s | 0.28 s |
+
+- Meshes are recognized by their final (evaluated) data, so objects that share it are read and uploaded
+  once. The memory peak of the first scene fell from 2.2 GB to 0.25 GB.
+- Corner indices are copied in one block (`.corner_vert` into a C `int` array). `loops.vertex_index`
+  took 50 ms for 330 000 triangles, this takes 0.1 ms.
+- Objects whose bounding box is completely beyond one side of the view are skipped
+  (`projection.outside_view`). They keep their IDs and warnings.
+- What remains is about 5 µs per instance in Python (`collect`): 400 000 instances take about 2 seconds.
+- Auto Refresh turns itself off when a preview takes longer than 3 seconds.
+
+The stress run above repeated with v0.3.1 ([`evidence/2026-12-16-stress/`](evidence/2026-12-16-stress/)):
+capture at 1080p / 4K / 8K 0.47 / 0.64 / 1.95 s (Vulkan) and 0.42 / 0.58 / 1.35 s (OpenGL), preview
+0.35 s and 0.33 s, with or without thumbnails.
+
 ### Memory guard
 
 `viewprism/resources.py` estimates **160 bytes/pixel** of process memory for capture + export and

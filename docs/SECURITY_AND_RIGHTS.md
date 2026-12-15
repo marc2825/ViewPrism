@@ -1,4 +1,4 @@
-# Security, privacy and rights inventory (2026-11-26)
+# Security, privacy and rights inventory (2026-11-26, updated for 0.3.1)
 
 This is an engineering inventory, **not legal advice**. License, name and publication decisions are
 the owner's.
@@ -9,10 +9,12 @@ the owner's.
 |---|---|
 | Network access | none (no sockets, HTTP, or URL opening); no `network` permission requested |
 | External processes | none (`bpy.ops.wm.path_open` opens the output folder in the OS file manager on request) |
+| Native code | none bundled. One `ctypes` call on Windows: `GlobalMemoryStatusEx` (kernel32) for the memory check before a capture; Python and Blender have no function for it |
+| Background work | no thread outlives an export: encoding uses a thread pool that is shut down before the operator returns; its threads run only NumPy, zlib and file writes, never Blender's API. The preview's timer, draw handler and depsgraph handler exist only while a preview is shown. A one-off timer frees kept GPU textures 30 seconds after the last capture. Two file-load handlers stay registered: one closes the preview, one applies the saved defaults |
 | Dynamic code | no `eval`/`exec`/`pickle`/`__import__`, no `sys.path` changes, no downloads, no auto-update |
 | Dependencies | Python standard library (`zlib`, `struct`, `json`, `os`, `re`, `secrets`, `datetime`, `concurrent.futures`, …), NumPy bundled with Blender, Blender modules (`bpy`, `gpu`, `gpu_extras`, `mathutils`, `blf`). No wheels, no pip |
-| File writes | no-clobber publication (Windows: no-replace rename; elsewhere a hard link; without hard links the system no-replace rename (Linux renameat2, macOS renamex_np); last resort an exclusive placeholder that is verified before the atomic swap, so only a program that itself replaces the placeholder within that instant could be overwritten), AUTO numbers reserved with an exclusive lock file; only inside the folder the user chose; names validated (no separators, reserved Windows names, control characters); resolved path must stay inside the folder; temporary file in the same folder + `os.replace`; never overwrites unless "Exact Name + Overwrite" is chosen; nothing written into the add-on directory |
-| File reads | none in the product (decoders exist for tests only) |
+| File writes | no-clobber publication (Windows: no-replace rename; elsewhere a hard link; without hard links an exclusive placeholder that is verified before the atomic swap, so only a program that itself replaces the placeholder within that instant could be overwritten), AUTO numbers reserved with an exclusive lock file; only inside the folder the user chose; names validated (no separators, reserved Windows names, control characters); resolved path must stay inside the folder; temporary file in the same folder + `os.replace`; never overwrites unless "Exact Name + Overwrite" is chosen; nothing written into the add-on directory |
+| File reads | none in the product (the decoders in `tools/image_decoders.py` are for tests and are not in the ZIP) |
 | Scene / .blend | read-only use of the evaluated depsgraph; settings on the WindowManager (not saved into .blend files); no datablocks created; no undo steps |
 | Metadata JSON | contains Blender version, matrices, resolution, frame, object names (ID map), warnings, timings and file names. **No absolute paths, user names or .blend paths** (tested). Failures are stored as error codes with fixed messages; free text is path-redacted. Object/camera names are written on purpose in *Full* mode; *Anonymized* mode replaces them (tested). Images, chosen file names and camera geometry can still reveal scene content |
 | Manifest permission | `files` only, with a one-sentence reason |

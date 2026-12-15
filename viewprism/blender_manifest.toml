@@ -2,7 +2,7 @@ schema_version = "1.0.0"
 
 # ViewPrism - Viewport Pass Exporter. Free distribution under GPL-3.0-or-later.
 id = "viewprism"
-version = "0.3.0"
+version = "0.3.1"
 name = "ViewPrism"
 tagline = "Viewport Pass Exporter: aligned depth, normal, ID and mask"
 maintainer = "marc2825"
@@ -22,7 +22,7 @@ copyright = [
 ]
 
 [permissions]
-files = "Write exported pass images and metadata to the folder you choose"
+files = "Write exported images and metadata to the chosen folder"
 
 [build]
 paths_exclude_pattern = [
