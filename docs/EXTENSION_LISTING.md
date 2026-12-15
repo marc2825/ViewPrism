@@ -3,8 +3,8 @@
 Content to paste into the extensions.blender.org form. The submission procedure and the owner's
 final checks are in [`EXTENSION_SUBMISSION.ja.md`](EXTENSION_SUBMISSION.ja.md).
 
-Status: **text ready; 0.3.1 is not released and not submitted.** The owner releases 0.3.1, does the
-hands-on check and submits. Free distribution; no price, no paid features, no donation prompts inside
+Status: **ready, not submitted.** 0.3.1 is released on GitHub; the owner submits after a hands-on
+check. Free distribution; no price, no paid features, no donation prompts inside
 the add-on.
 
 ## Fields read from the ZIP's manifest

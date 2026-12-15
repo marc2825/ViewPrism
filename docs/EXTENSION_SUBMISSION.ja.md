@@ -1,23 +1,18 @@
 # Blender Extensions 申請手順（オーナー用）
 
 対象: ViewPrism **0.3.1**（0.3.0 の不具合修正と、審査に向けた整理をした版）。extensions.blender.org での無料頒布です。
-状態: **0.3.1 は未リリース・未申請。** 先に §0 で 0.3.1 を GitHub にリリースし、その ZIP で §2 の確認を終えてから、オーナーが自分で申請します。
+状態: **準備完了・未申請。** v0.3.1 は 2026-12-16 に GitHub でプレリリース済みです（公開 ZIP でハッシュ、タグのソースとの一致、インストール〜アンインストールを検証済み）。申請は、オーナーが §2 の確認を終えてから自分で行います。
 0.3.0 は申請に使いません（保存した既定値が効かない、カメラフレームの大きさが 1 px ずれることがある、などの不具合があります。内容は `CHANGELOG.md`）。
 掲載用の文章・画像・審査への回答案は [`EXTENSION_LISTING.md`](EXTENSION_LISTING.md) にまとめています（英語、そのまま貼り付け可）。
-
-## 0. 0.3.1 のリリース
-
-1. 変更を PR にして、CI がすべて通ることを確認し、`main` にマージする。
-   - 修正後のコードを Blender 4.5〜5.2 と Linux で動かすのは、この CI が初めてです（手元で確認したのは Windows の 5.3.1 のみ）。
-2. `main` で `git tag v0.3.1 && git push origin v0.3.1` を実行する。ZIP と SHA-256 が自動で公開されます。
 
 ## 1. 使用する ZIP
 
 - GitHub Releases の **v0.3.1** に添付された `viewprism-0.3.1.zip` を使います。
   https://github.com/marc2825/ViewPrism/releases/tag/v0.3.1
 - 同じリリースの `viewprism-0.3.1.zip.sha256` と一致することを確認してください。
+  - 公開時に確認した値: `6e53ca964ca0abb7030e6af88c14faaff859f97c097724981eb80b6272d8fd22`
   - Windows: `certutil -hashfile viewprism-0.3.1.zip SHA256`
-- ZIP はタグ `v0.3.1` から CI（`.github/workflows/release.yml`）で作られます。次を通過しないと公開されません。
+- ZIP はタグ `v0.3.1` から CI（`.github/workflows/release.yml`）で作られています。作成時に次を通過済みです。
   - Blender 5.3 の `extension validate`
   - 同梱ファイル監査（アドオン本体と `LICENSE` のみ）
   - 個人情報・認証情報スキャン
@@ -98,7 +93,7 @@
 
 全環境の検証は公開の必須条件にしません（オーナー判断、2026-11-26）。掲載文には次のように書いています。
 
-- 検証済み（0.3.0 までの結果。0.3.1 を手元で確認したのは Windows 11 + NVIDIA の Blender 5.3.1 だけで、残りは §0 の CI で確認します）:
+- 検証済み（0.3.1。GPU 付きの Windows は Blender 5.3.1、ほかは CI）:
   - Blender 4.5 LTS / 5.0 / 5.1 / 5.2 / 5.3
   - Windows 11 + NVIDIA（Vulkan・OpenGL）
   - Linux + Mesa ソフトウェア OpenGL（CI。日本語表示の状態を含む全 GUI テスト）
@@ -112,7 +107,7 @@
 
 ## 5. 申請前チェックリスト
 
-- [ ] 0.3.1 を GitHub にリリースした（§0。CI はすべて成功）。
+- [x] 0.3.1 を GitHub にリリースした（CI はすべて成功）。
 - [ ] §2 の確認を終え、issue #9 に記録した。
 - [ ] `viewprism-0.3.1.zip` の SHA-256 が GitHub リリースの `.sha256` と一致する。
 - [ ] 掲載文（`EXTENSION_LISTING.md`）を読み、内容に同意できる。

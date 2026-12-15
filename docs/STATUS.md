@@ -3,11 +3,10 @@
 Product name: **ViewPrism — Viewport Pass Exporter** (decided 2026-11-26; developed as "ViewPass").
 Merged into `main` on 2026-11-26 (PR #1, merge commit, full history kept). The repository
 `ViewPrism` (renamed from `Depth_Renderer`) is **public** since 2026-11-26. GitHub **pre-releases**:
-v0.1.0, v0.2.0 and **v0.3.0** (redesigned UI, Japanese). License: **GPL-3.0-or-later** (#6).
-**v0.3.1** (fixes and cleanup from a review before the submission, see `CHANGELOG.md`) is prepared but
-not released. extensions.blender.org: the listing and submission kit is for v0.3.1
-(`docs/EXTENSION_LISTING.md`, `docs/EXTENSION_SUBMISSION.ja.md`); the owner releases it and submits after
-a hands-on check. Planned features: `ROADMAP.md`; UI ideas: #17.
+v0.1.0, v0.2.0, v0.3.0 (redesigned UI, Japanese) and **v0.3.1** (2026-12-16: fixes, faster large scenes
+and cleanup before the submission, PR #22). License: **GPL-3.0-or-later** (#6). extensions.blender.org: the listing and submission kit is for v0.3.1
+(`docs/EXTENSION_LISTING.md`, `docs/EXTENSION_SUBMISSION.ja.md`); the owner submits after a hands-on
+check. Planned features: `ROADMAP.md`; UI ideas: #17.
 
 Review issues of 2026-11-26: #6 licensing and rights (closed by PR #7), #4 export safety and metadata
 privacy (PR #8), #5 QA, resource limits and CI security (PR #10). CI dependencies per Python version and
@@ -69,7 +68,7 @@ after a capture from a second, later closed window.
 - CI: [`docs/evidence/ci-2026-11-26/`](evidence/ci-2026-11-26/) (PR #10); every CI run also uploads its
   evidence as an artifact.
 
-v0.3.1 has only been run locally so far (Windows, Blender 5.3.1); the CI results below are from v0.3.0.
+Results of v0.3.1, locally (Windows, Blender 5.3.1) and in CI (PR #22).
 
 | Suite | Count | Result |
 |---|---|---|
@@ -78,7 +77,7 @@ v0.3.1 has only been run locally so far (Windows, Blender 5.3.1); the CI results
 | Independent harness (background registration + GPU analytic cases) | per environment above | PASS |
 | GUI/GPU suite | 27 cases per environment (v0.3.0: 26) | PASS |
 | Extension validate + build + ZIP audit | 1 | PASS |
-| Package lifecycle (isolated user dir) | 1 per Blender version | PASS |
+| Package lifecycle (isolated user dir, incl. saved defaults) | 1 per Blender version | PASS |
 | Secrets (gitleaks all refs + canary) and privacy scan (tree + history) | CI | PASS |
 | Stress (1080p/4K/8K, repeated 4K, 40 000 instances, GPU failure) | 2 backends (local) | PASS (see PERFORMANCE) |
 | Benchmark / Cycles comparison | 2 scenes × 5 processes (local) | done (see PERFORMANCE) |
@@ -132,7 +131,7 @@ Reproduce locally with `python tools/run_all_checks.py --blender "<path>/blender
 
 ## Next steps (proposed order)
 
-1. Owner: release v0.3.1, hands-on check and submission (`docs/EXTENSION_SUBMISSION.ja.md`, issue #9).
+1. Owner: hands-on check and submission (`docs/EXTENSION_SUBMISSION.ja.md`, issue #9).
 2. Answer the moderators' review comments; fix-ups as 0.3.x.
 3. Collect feedback from target users (illustration/compositing/AI-guide users) before adding features.
 4. If requested by users: frame-range export, ControlNet presets (verified conventions), mesh cache for
