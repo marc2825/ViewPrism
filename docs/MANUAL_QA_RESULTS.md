@@ -35,7 +35,7 @@ person must still do are marked **NOT TESTED (manual)**.
 
 Detailed steps in Japanese: `docs/EXTENSION_SUBMISSION.ja.md` §2.
 
-1. Install the candidate ZIP, then repeat with the published build (Edit › Preferences › Get Extensions ›
+1. Install the [v0.3.2 release ZIP](https://github.com/marc2825/ViewPrism/releases/tag/v0.3.2) (Edit › Preferences › Get Extensions ›
    Install from Disk) in Blender 4.5 or 5.3.
 2. Check the [README scene](../tests/viewprism.blend) against the teaser, then open a real project and check the pass rows in the ViewPrism sidebar.
    - The checkboxes change the file summary and the Export button text.

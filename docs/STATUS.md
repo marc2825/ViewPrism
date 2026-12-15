@@ -3,8 +3,8 @@
 Product name: **ViewPrism — Viewport Pass Exporter** (decided 2026-11-26; developed as "ViewPass").
 Merged into `main` on 2026-11-26 (PR #1, merge commit, full history kept). The repository
 `ViewPrism` (renamed from `Depth_Renderer`) is **public** since 2026-11-26. GitHub **pre-releases**:
-v0.1.0, v0.2.0, v0.3.0 (redesigned UI, Japanese) and **v0.3.1** (2026-12-16: fixes, faster large scenes
-and cleanup before the submission, PR #22). License: **GPL-3.0-or-later** (#6). The [listing](EXTENSION_LISTING.md)
+v0.1.0, v0.2.0, v0.3.0 (redesigned UI, Japanese), v0.3.1 (faster large scenes, PR #22) and
+[**v0.3.2**](https://github.com/marc2825/ViewPrism/releases/tag/v0.3.2) (tiled recovery, safer exports and the sample scene, PR #24). License: **GPL-3.0-or-later** (#6). The [listing](EXTENSION_LISTING.md)
 and [submission instructions](EXTENSION_SUBMISSION.ja.md) target **0.3.2**. The owner checks the
 published ZIP hands-on before submission. UI ideas remain in #17.
 
@@ -132,13 +132,13 @@ Reproduce locally with `python tools/run_all_checks.py --blender "<path>/blender
   Credential and third-party-data scanning stays mandatory in CI.
 - GitHub pre-release v0.2.0: **approved**, published 2026-11-27.
 - UI redesign (plans A + B list + C thumbnails, Japanese): approved and merged (#16); released as v0.3.0,
-  which was the version to submit to extensions.blender.org (owner, 2026-11-27); v0.3.1 replaces it.
+  which was the version to submit to extensions.blender.org (owner, 2026-11-27); v0.3.2 is the current submission target.
 - extensions.blender.org: free distribution; the owner submits after a hands-on check. Untested OS/GPU
   combinations are stated, not a blocker.
 
 ## Next steps (proposed order)
 
-1. Verify the published ZIP and complete the [owner checks](EXTENSION_SUBMISSION.ja.md) before submission.
+1. Complete the [owner checks](EXTENSION_SUBMISSION.ja.md) before submission.
 2. Answer the moderators' review comments; fix-ups as 0.3.x.
 3. Collect feedback from target users (illustration/compositing/AI-guide users) before adding features.
 4. If requested by users: frame-range export, ControlNet presets (verified conventions), mesh cache for

@@ -1,13 +1,14 @@
 # Blender Extensions 申請手順（オーナー用）
 
-**ViewPrism 0.3.2** の申請準備用です。Blender Extensions には未申請です。GitHub のプレリリースで配布する ZIP を使って §2 の実操作を確認します。
+**ViewPrism 0.3.2** の申請準備用です。Blender Extensions には未申請です。[GitHub で公開したプレリリース](https://github.com/marc2825/ViewPrism/releases/tag/v0.3.2) の ZIP で §2 の実操作を確認します。
 
 掲載文・画像・審査への回答案は [EXTENSION_LISTING.md](EXTENSION_LISTING.md) にあります。提出時に [Blender の審査ガイドライン](https://developer.blender.org/docs/features/extensions/moderation/guidelines/) と照合してください。
 
 ## 1. 使用する ZIP
 
-- 開発中の確認には `python tools/run_all_checks.py --blender "<blender>" --out dist/check-0.3.2` で空のフォルダーに出力した ZIP を使えます。提出時は CI が成功し、タグから公開した [GitHub Releases](https://github.com/marc2825/ViewPrism/releases) の `viewprism-0.3.2.zip` を使います。
-- Windows では `certutil -hashfile viewprism-0.3.2.zip SHA256` を実行し、同じリリースの `viewprism-0.3.2.zip.sha256` と照合します。公開した ZIP を使って導入・書き出し・削除も再確認します。
+- [viewprism-0.3.2.zip](https://github.com/marc2825/ViewPrism/releases/download/v0.3.2/viewprism-0.3.2.zip) をダウンロードします。
+- Windows では `certutil -hashfile viewprism-0.3.2.zip SHA256` を実行し、[同じリリースのチェックサム](https://github.com/marc2825/ViewPrism/releases/download/v0.3.2/viewprism-0.3.2.zip.sha256) と照合します。
+- 公開時に確認した SHA-256 は `267bfb52d4385b507d8bde41ce1247634d98bee9d64f103e2b979532de8c6dab` です。ZIP 内の全 20 ファイルがタグの内容と一致し、Blender 5.3.1 でサンプルの書き出しとアンインストールを確認しました。
 - ZIP の中身は拡張機能本体とライセンスです。[サンプル](../tests/viewprism.blend) と掲載用画像はリポジトリで別途配布します。README と掲載文のリンクからダウンロードできることを確認します。
 
 ## 2. 申請前にオーナーが確認すること（約 20 分）
@@ -86,15 +87,15 @@
 全環境の検証は公開の必須条件にしません（オーナー判断、2026-11-26）。
 
 - 0.3.2 は Windows 11・RTX 3060 Ti で Blender 4.5.17 LTS（OpenGL）と 5.3.1（Vulkan・OpenGL）を検証しました。
-- v0.3.1 は Linux の Mesa ソフトウェア OpenGL（4.5 LTS、5.0〜5.3）と Windows のバックグラウンド検証（4.5 LTS、5.3）も CI で通過しました。候補版の CI 結果は公開前に確認します。
+- 0.3.2 の [CI](https://github.com/marc2825/ViewPrism/actions/runs/49609409003) では、Linux の Mesa ソフトウェア OpenGL（4.5 LTS、5.0〜5.3）で各 28 件の GUI テストと ZIP の導入・書き出し・削除に成功しました。Windows（4.5 LTS、5.3）ではバックグラウンド検証を行いました。
 - macOS（Metal）、AMD・Intel GPU、Linux の実機 GPU ドライバーは未検証です。
 - [QA レポート](QA_REPORT.md) と [テスト一覧](TEST_MATRIX.md) に根拠と再現手順があります。追跡先は issue #9 です。
 
 ## 5. 申請前チェックリスト
 
-- [ ] 0.3.2 の CI がすべて成功し、GitHub にリリースした。
+- [x] 0.3.2 の CI がすべて成功し、GitHub にリリースした。
 - [ ] §2 の確認を終え、issue #9 に記録した。
-- [ ] `viewprism-0.3.2.zip` の SHA-256 が GitHub リリースの `.sha256` と一致する。
+- [x] `viewprism-0.3.2.zip` の SHA-256 が GitHub リリースの `.sha256` と一致する。
 - [ ] 掲載文（`EXTENSION_LISTING.md`）を読み、内容に同意できる。
 - [ ] アイコン・featured・プレビュー画像を確認した。
 - [ ] 名称 ViewPrism の継続を確認した（`NAMING.md`。正式な商標クリアランスは未実施）。
