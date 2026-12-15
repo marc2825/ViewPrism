@@ -37,6 +37,19 @@ directory and a locally built ZIP for each version.
   external dependencies. The camera frame, seven foreground IDs, five generated instances and four
   aligned 640 × 360 passes were verified from disk. The sample stays outside the extension ZIP.
 
+### Release verification
+
+All 13 jobs passed on [PR #24](https://github.com/marc2825/ViewPrism/actions/runs/49608879806) and [main](https://github.com/marc2825/ViewPrism/actions/runs/49609409003).
+Linux CI ran 117 pure tests, the independent harness, 28 GUI cases and the installed ZIP lifecycle
+on each of Blender 4.5.17, 5.0.1, 5.1.2, 5.2.5 and 5.3.0 using Mesa software OpenGL. The Windows
+Blender jobs ran background checks on 4.5.17 and 5.3.0 with one platform skip per pure suite.
+
+The [release workflow](https://github.com/marc2825/ViewPrism/actions/runs/49609961959) published [v0.3.2](https://github.com/marc2825/ViewPrism/releases/tag/v0.3.2).
+The downloaded ZIP matched the published checksum and all 20 entries matched the Git tag byte for byte.
+Blender 5.3.1 validated the downloaded ZIP. The installation, sample export, re-enable and removal
+checks passed with both Vulkan and OpenGL.
+The downloaded sample also matched the tagged scene.
+
 The earlier CI and local results below describe previous releases.
 
 ## 1. Environments

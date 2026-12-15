@@ -62,7 +62,7 @@ All passes come from the same visible surface at each pixel, including evaluated
 
 ### Tested on
 - Windows 11 with an NVIDIA RTX 3060 Ti on Blender 4.5.17 LTS (OpenGL) and 5.3.1 (Vulkan and OpenGL).
-- Previous releases also passed Linux CI on Blender 4.5 LTS and 5.0 through 5.3 with Mesa software OpenGL.
+- Linux CI with Mesa software OpenGL on Blender 4.5.17 LTS, 5.0.1, 5.1.2, 5.2.5 and 5.3.0.
 - Reports are welcome for macOS (Metal), AMD and Intel GPUs, and Linux hardware drivers.
 
 [Download the scene in the screenshots](https://github.com/marc2825/ViewPrism/blob/v0.3.2/tests/viewprism.blend). Open it in camera view, enable all four passes and use View at 100% with Camera Frame enabled.

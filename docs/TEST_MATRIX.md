@@ -24,13 +24,14 @@ Full report with untested configurations and reproduction commands: [`QA_REPORT.
 | v0.3.1: the same, **OpenGL 4.6** | (same) | PASS | PASS | 27/27 PASS | — | — | stress PASS |
 | Windows 11, Blender 5.3.0, RTX 3060 Ti, **Vulkan** | 100 PASS | PASS | PASS | 26/26 PASS | PASS | PASS | done |
 | Windows 11, Blender 5.3.0, RTX 3060 Ti, **OpenGL 4.6** | (same) | PASS | PASS | 26/26 PASS | — | — | stress done |
-| CI: Ubuntu, Blender **4.5.17 LTS**, 5.0.1, 5.1.2, 5.2.5, 5.3.0; Mesa llvmpipe **OpenGL 4.5** (software) | 106 PASS | PASS | PASS | 27/27 PASS | PASS | PASS | — |
-| CI: Windows Server, Blender **4.5.17 LTS** and 5.3.0, no GPU | PASS | PASS | NOT RUN (no GPU) | NOT RUN (no GPU) | PASS | — | — |
+| CI: Ubuntu, Blender **4.5.17 LTS**, 5.0.1, 5.1.2, 5.2.5, 5.3.0; Mesa llvmpipe **OpenGL 4.5** (software) | 117 PASS | PASS | PASS | 28/28 PASS | PASS | PASS | — |
+| CI: Windows Server, Blender **4.5.17 LTS** and 5.3.0, no GPU | 116 PASS, 1 skipped | PASS | NOT RUN (no GPU) | NOT RUN (no GPU) | PASS | — | — |
 | CI: pure tests on Windows + Ubuntu, Python 3.11 / 3.13 (NumPy from PyPI, hashed) | PASS | | | | | | |
 | CI: secrets (gitleaks all refs + canary) and privacy scan (tree + history) | PASS | | | | | | |
 | macOS / Metal; AMD / Intel GPUs; Linux hardware drivers | **NOT TESTED** (issue #9) | | | | | | |
 
-The CI rows are v0.3.1 (PR #22); the two rows for Blender 5.3.0 on Windows with a GPU are v0.3.0.
+The CI rows cover v0.3.2 on [PR #24](https://github.com/marc2825/ViewPrism/actions/runs/49608879806) and [main](https://github.com/marc2825/ViewPrism/actions/runs/49609409003).
+The two rows for Blender 5.3.0 on Windows with a GPU are v0.3.0.
 
 Local evidence for 0.3.2 covers [4.5.17](evidence/2026-12-16-v0.3.2-45/SUMMARY.md) and
 [5.3.1](evidence/2026-12-16-v0.3.2-53/SUMMARY.md).
