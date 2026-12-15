@@ -232,6 +232,25 @@ class DecoderLimits(unittest.TestCase):
 class MalformedInput(unittest.TestCase):
     """Issues #20/#21: every malformed file must end in DecodeError, never in another exception or a hang."""
 
+    def test_incomplete_or_extra_zlib_stream(self):
+        compressed = zlib.compress(b'\0\1')
+        for stream in (compressed[:-1], compressed + b'x'):
+            with self.assertRaises(DecodeError):
+                decode_png(_png(1, 1, stream))
+        src = exr.encode({'Z': np.zeros((8, 32), np.float32)}, 'ZIP')
+        _, chunk = _exr_single_block(src)
+        block = src[chunk + 8:]
+        for stream in (block[:-1], block + b'x'):
+            with self.assertRaises(DecodeError):
+                decode_exr(src[:chunk] + struct.pack('<ii', 0, len(stream)) + stream)
+
+    def test_duplicate_scanlines_never_return_uninitialized_pixels(self):
+        data = exr.encode({'Z': np.ones((2, 1), np.float32)}, 'NONE')
+        # Two 12-byte scanline chunks. The second now claims to be row zero too.
+        self.assertEqual(struct.unpack('<i', data[-12:-8])[0], 1)
+        with self.assertRaises(DecodeError):
+            decode_exr(data[:-12] + struct.pack('<i', 0) + data[-8:])
+
     def test_truncated_at_every_byte(self):
         for decode, data in ((decode_png, png.encode(np.zeros((4, 5), np.uint8))),
                              (decode_exr, exr.encode({'Z': np.zeros((4, 5), np.float32)}))):

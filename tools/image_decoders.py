@@ -91,7 +91,7 @@ def decode_png(data):
         raw = z.decompress(b''.join(idat), expected + 1)      # never inflate more than the image needs
     except zlib.error as exc:
         raise DecodeError(f'corrupt image data: {exc}') from exc
-    if len(raw) != expected or z.unconsumed_tail:
+    if len(raw) != expected or not z.eof or z.unused_data or z.unconsumed_tail:
         raise DecodeError('unexpected decompressed size')
     buf = np.frombuffer(raw, dtype=np.uint8)
     buf = buf.reshape(h, stride + 1)
@@ -139,7 +139,7 @@ def _zip_unpack(data, expected):
     except zlib.error as exc:
         raise DecodeError(f'corrupt ZIP block: {exc}') from exc
     d = np.frombuffer(raw, dtype=np.uint8)
-    if d.size != expected or z.unconsumed_tail:
+    if d.size != expected or not z.eof or z.unused_data or z.unconsumed_tail:
         raise DecodeError('ZIP block has unexpected size')
     acc = np.cumsum(np.concatenate([d[:1].astype(np.int64), d[1:].astype(np.int64) - 128]))
     t = (acc & 255).astype(np.uint8)
@@ -166,6 +166,8 @@ def _read_header(data, pos):
         pos += 4
         if not 0 <= size <= len(data) - pos:          # a negative size would step back and loop forever
             raise DecodeError(f'attribute {name!r} has an invalid size')
+        if name in header:
+            raise DecodeError(f'duplicate attribute {name!r}')
         header[name] = (kind, data[pos:pos + size])
         pos += size
 
@@ -182,6 +184,8 @@ def _part_layout(header):
             raise DecodeError('subsampled channels not supported')
         if t not in _EXR_TYPES:
             raise DecodeError(f'unknown pixel type {t}')
+        if len(chans) >= MAX_EXR_CHANNELS or any(existing == nm for existing, _ in chans):
+            raise DecodeError('too many or duplicate EXR channels')
         chans.append((nm, t))
     comp = header['compression'][1][0]
     if comp not in _EXR_LINES_PER_BLOCK:
@@ -197,14 +201,16 @@ def _part_layout(header):
                 nblocks=(h + lpb - 1) // lpb, line_bytes=sum(w * _EXR_TYPES[t].itemsize for _nm, t in chans))
 
 
-def _read_chunk(data, off, lay, out, multipart):
-    if multipart:
-        off += 4                          # part number
+def _read_chunk(data, off, lay, out, part_number, expected_y):
+    if part_number is not None:
+        if struct.unpack_from('<i', data, off)[0] != part_number:
+            raise DecodeError('incorrect EXR part number')
+        off += 4
     if not 0 <= off <= len(data) - 8:
         raise DecodeError('block offset outside the file')
     y, size = struct.unpack('<ii', data[off:off + 8])
     payload = data[off + 8:off + 8 + size]
-    if size < 0 or len(payload) != size or not lay['y0'] <= y <= lay['y1']:
+    if size < 0 or len(payload) != size or y != expected_y:
         raise DecodeError('corrupt block header')
     nlines = min(lay['lpb'], lay['y1'] - y + 1)
     expected = nlines * lay['line_bytes']
@@ -247,16 +253,21 @@ def decode_exr(data):
     if not headers:
         raise DecodeError('no header')
     layouts = [_part_layout(hd) for hd in headers]
+    data_start = pos + 8 * sum(lay['nblocks'] for lay in layouts)
+    if data_start > len(data):
+        raise DecodeError('truncated offset table')
     out, types, attrs = {}, {}, set()
-    for hd, lay in zip(headers, layouts):
+    for part_number, (hd, lay) in enumerate(zip(headers, layouts)):
         attrs.update(hd)
-        if pos + 8 * lay['nblocks'] > len(data):
-            raise DecodeError('truncated offset table')
         offsets = struct.unpack(f"<{lay['nblocks']}Q", data[pos:pos + 8 * lay['nblocks']])
         pos += 8 * lay['nblocks']
         part = {nm: np.empty((lay['h'], lay['w']), dtype=_EXR_TYPES[t].newbyteorder('=')) for nm, t in lay['chans']}
-        for off in offsets:
-            _read_chunk(data, off, lay, part, multipart)
+        for index, off in enumerate(offsets):
+            if not data_start <= off <= len(data) - 8:
+                raise DecodeError('block offset outside the pixel data')
+            # The offset table is in increasing Y order, even for decreasing-Y storage.
+            # A duplicate block would otherwise leave rows of np.empty() uninitialized.
+            _read_chunk(data, off, lay, part, part_number if multipart else None, lay['y0'] + index * lay['lpb'])
         prefix = hd['name'][1].rstrip(b'\0').decode('utf-8', 'replace') + '.' if (multipart and 'name' in hd) else ''
         for nm, t in lay['chans']:
             key = nm if (not prefix or nm.startswith(prefix)) else prefix + nm

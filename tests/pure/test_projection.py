@@ -36,6 +36,17 @@ def project(p, view, points, width, height):
 
 
 class ClassifyAndClip(unittest.TestCase):
+    def test_tile_pixel_centres_even_at_odd_edges(self):
+        for make in (gl_persp, gl_ortho):
+            p = make(-1, 2, -.25, 1.75, .3, 80)
+            for x, y, w, h in ((0, 0, 513, 513), (513, 513, 512, 104), (513, 0, 512, 513)):
+                tile = P.tile_projection(p, 1025, 617, x, y, w, h)
+                for i, j in ((0, 0), (w - 1, h - 1), (w // 2, h // 2)):
+                    clip = (2 * (x + i + .5) / 1025 - 1, 1 - 2 * (y + j + .5) / 617, .4, 1)
+                    point = np.linalg.solve(p, clip)
+                    cx, cy, _, z = project(tile, np.eye(4), point[:3] / point[3], w, h)
+                    np.testing.assert_allclose([cx[0], cy[0], z[0]], [i + .5, j + .5, .4], atol=1e-9)
+
     def test_perspective(self):
         p = gl_persp(-1, 1, -.5, .5, .25, 80)
         self.assertEqual(P.classify(p), P.PERSPECTIVE)

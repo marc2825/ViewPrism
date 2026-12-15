@@ -4,6 +4,7 @@ __pycache__/
 dist/
 *.viewprism-tmp
 *.blend1
+/tests/viewprism/
 .ruff_cache/
 # the check runner leaves the built ZIP next to its logs
 docs/evidence/**/*.zip

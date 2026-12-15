@@ -4,7 +4,7 @@
 
     python tools/run_all_checks.py --blender <blender.exe> [--backends vulkan,opengl] [--bench]
 
-Steps (each must pass; skips are reported as NOT RUN, never as PASS):
+Each requested step must run. Pure test results list platform skips separately.
   1. pure unit tests (Blender's bundled Python, no bpy)
   2. independent harness self-test (system Python)
   3. independent harness, background + GPU, once per GPU backend
@@ -101,12 +101,21 @@ def main():
     unknown = steps - set(STEPS)
     if unknown:
         ap.error(f'unknown steps: {sorted(unknown)}')
+    backends = list(dict.fromkeys(a.backends.split(',')))
+    if set(backends) - {'vulkan', 'opengl', 'metal'}:
+        ap.error('--backends must list one or more of vulkan, opengl, metal')
     stamp = datetime.date.today().isoformat()
     out = (a.out or ROOT / 'docs' / 'evidence' / stamp).resolve()
-    if out.exists():
-        shutil.rmtree(out)
-    out.mkdir(parents=True)
-    tmp = Path(tempfile.mkdtemp(prefix='viewprism-checks-'))
+    out.mkdir(parents=True, exist_ok=True)
+    if any(out.iterdir()):
+        if a.out:
+            ap.error(f'choose an empty --out directory to preserve existing files: {out}')
+        out = Path(tempfile.mkdtemp(prefix=f'{stamp}-', dir=out.parent))
+    with tempfile.TemporaryDirectory(prefix='viewprism-checks-', ignore_cleanup_errors=True) as scratch:
+        return check(a, steps, backends, stamp, out, Path(scratch))
+
+
+def check(a, steps, backends, stamp, out, tmp):
     summary = []
 
     def record(name, ok, detail='', files=()):
@@ -118,9 +127,12 @@ def main():
                 dst.write_text(sanitise(f.read_text(encoding='utf-8', errors='replace')), encoding='utf-8')
         print(f'{name}: {"PASS" if ok else "FAIL"} {detail}', flush=True)
 
+    env = dict(os.environ, BLENDER_USER_RESOURCES=str(tmp / 'user'),
+               TMPDIR=str(tmp), TEMP=str(tmp), TMP=str(tmp))
+
     def run(cmd, log, **kw):
         with open(log, 'w', encoding='utf-8') as fh:
-            return subprocess.run(cmd, stdout=fh, stderr=subprocess.STDOUT, **kw).returncode
+            return subprocess.run(cmd, stdout=fh, stderr=subprocess.STDOUT, env=env, **kw).returncode
 
     ver = subprocess.run([a.blender, '--version'], capture_output=True, text=True).stdout.splitlines()[0]
     py = bundled_python(a.blender)
@@ -132,7 +144,12 @@ def main():
         code = run([py, '-m', 'unittest', 'discover', '-v', '-s', str(ROOT / 'tests' / 'pure'), '-p', 'test_*.py'], log, cwd=ROOT)
         txt = log.read_text(encoding='utf-8', errors='replace').strip()
         m = re.search(r'Ran (\d+) tests', txt)
-        record('pure_unit_tests', code == 0 and txt.splitlines()[-1].startswith('OK'), f"{m.group(1) if m else '?'} tests", [log])
+        skipped = re.search(r'skipped=(\d+)', txt)
+        total = int(m.group(1)) if m else 0
+        detail = f'{total} tests'
+        if skipped:
+            detail += f', {skipped.group(1)} platform skips (see log)'
+        record('pure_unit_tests', code == 0 and total > 0 and txt.splitlines()[-1].startswith('OK'), detail, [log])
     else:
         summary.append(dict(step='pure_unit_tests', result='NOT RUN', detail='bundled Python not found'))
     # 2. harness self-test
@@ -140,7 +157,6 @@ def main():
         log = tmp / 'harness_selftest.log'
         code = run([sys.executable, '-m', 'unittest', 'discover', '-s', str(ROOT / 'viewpass-dev' / 'harness'), '-p', 'test_*.py'], log, cwd=ROOT)
         record('harness_selftest', code == 0, '', [log])
-    backends = [b for b in a.backends.split(',') if b]
     for be in backends:
         exe = wrapper(a.blender, be, tmp)
         # 3. independent harness
@@ -165,14 +181,15 @@ def main():
             npass = sum(r['status'] == 'pass' for r in res.get('results', []))
         except (OSError, ValueError):
             n = npass = 0
-        record(f'gui_suite_{be}', code == 0, f'{npass}/{n} cases', [log, gout / 'gui.json', gout / 'gui.log'])
+        record(f'gui_suite_{be}', code == 0 and n == npass and n > 0,
+               f'{npass}/{n} cases', [log, gout / 'gui.json', gout / 'gui.log'])
     # 5. build
     dist = tmp / 'dist'
     zips = []
     if 'build' in steps or 'package' in steps:
         log = tmp / 'build.log'
         code = run([sys.executable, str(ROOT / 'tools' / 'build_extension.py'), '--blender', a.blender, '--out', str(dist)], log, cwd=ROOT)
-        zips = sorted(dist.glob('viewprism-*.zip'))
+        zips = sorted(dist.glob('viewprism-*.zip')) if code == 0 else []
         record('extension_build', code == 0 and bool(zips), zips[0].name if zips else '', [log])
         if a.out and zips:
             shutil.copy2(zips[0], out / zips[0].name)

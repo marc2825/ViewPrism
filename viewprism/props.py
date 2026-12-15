@@ -214,6 +214,8 @@ def init_session_settings(context=None):
 
 @bpy.app.handlers.persistent
 def _on_load_post(*_args):
+    from . import operators
+    operators.clear_status()
     init_session_settings()
 
 
@@ -253,8 +255,6 @@ classes = (ViewPrismSettings, ViewPrismPreferences)
 
 
 def register():
-    for c in classes:
-        bpy.utils.register_class(c)
     bpy.types.WindowManager.viewprism = PointerProperty(type=ViewPrismSettings)
     bpy.app.handlers.load_post.append(_on_load_post)
     init_session_settings()
@@ -263,8 +263,9 @@ def register():
 def unregister():
     if _on_load_post in bpy.app.handlers.load_post:
         bpy.app.handlers.load_post.remove(_on_load_post)
-    for wm in bpy.data.window_managers:
-        wm.viewprism.initialized = False        # enabling the add-on again starts from the defaults
-    del bpy.types.WindowManager.viewprism
-    for c in reversed(classes):
-        bpy.utils.unregister_class(c)
+    if hasattr(bpy.types.WindowManager, 'viewprism'):
+        try:
+            for wm in bpy.data.window_managers:
+                wm.viewprism.initialized = False
+        finally:
+            del bpy.types.WindowManager.viewprism

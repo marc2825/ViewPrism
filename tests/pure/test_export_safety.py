@@ -67,6 +67,28 @@ def _export_worker(args):
 
 
 class NoClobber(unittest.TestCase):
+    def test_existing_temporary_name_is_never_removed(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(export.secrets, 'token_hex', return_value='0' * 8):
+            tmp = os.path.join(d, export._temp_name('a.png'))
+            with open(tmp, 'wb') as stream:
+                stream.write(b'another writer')
+            with self.assertRaises(FileExistsError):
+                export.atomic_write(os.path.join(d, 'a.png'), b'ours')
+            self.assertEqual(read_bytes(tmp), b'another writer')
+
+    def test_unrelated_nonempty_file_is_not_a_stale_lock(self):
+        with tempfile.TemporaryDirectory() as d:
+            lock = os.path.join(d, '.x_0001' + export.LOCK_SUFFIX)
+            with open(lock, 'wb') as stream:
+                stream.write(b'unrelated')
+            os.utime(lock, (1, 1))
+            plan = export.plan(d, 'x', export.output_items({'mask': ['PNG8']}), reserve=True)
+            try:
+                self.assertEqual(plan['stem'], 'x_0002')
+                self.assertEqual(read_bytes(lock), b'unrelated')
+            finally:
+                export.release(plan)
+
     def test_race_file_created_just_before_publication(self):
         with tempfile.TemporaryDirectory() as d:
             path = os.path.join(d, 'a.png')
@@ -88,6 +110,22 @@ class NoClobber(unittest.TestCase):
             with open(path, 'rb') as fh:
                 self.assertEqual(fh.read(), b'two')
             self.assertEqual(leftovers(d), [])
+
+    def test_release_keeps_a_replacement_reservation(self):
+        with tempfile.TemporaryDirectory() as d:
+            plan = export.plan(d, 'x', export.output_items({'mask': ['PNG8']}), reserve=True)
+            replacement = os.path.join(d, 'other')
+            open(replacement, 'xb').close()
+            os.replace(replacement, plan['lock'])
+            export.release(plan)
+            self.assertTrue(os.path.isfile(plan['lock']))
+
+    def test_stale_lock_rechecked_during_reclamation(self):
+        with tempfile.TemporaryDirectory() as d:
+            lock = os.path.join(d, '.x_0001' + export.LOCK_SUFFIX)
+            open(lock, 'xb').close()
+            self.assertFalse(export._reclaim(lock), 'a newly created lock must not be removed')
+            self.assertEqual(os.listdir(d), [os.path.basename(lock)])
 
     def _symlink(self, target, link):
         try:

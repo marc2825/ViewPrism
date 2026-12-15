@@ -126,6 +126,8 @@ def build_request(view, scene, depsgraph, settings, passes, *, preview=False):
         pa_x, pa_y = r.pixel_aspect_x, r.pixel_aspect_y
         w, h = output_size(base_w, base_h, settings)
         cam_eval = cam.evaluated_get(depsgraph)
+        if cam_eval.data.type not in {'PERSP', 'ORTHO'}:
+            raise ViewError('Camera Frame supports perspective and orthographic cameras only')
         if settings.resolution_mode == 'CUSTOM' and not settings.lock_aspect:
             # centred crop of the render frame to the requested pixel aspect
             p_full = _np(cam_eval.calc_matrix_camera(depsgraph, x=base_w, y=base_h, scale_x=pa_x, scale_y=pa_y))
@@ -133,8 +135,11 @@ def build_request(view, scene, depsgraph, settings, passes, *, preview=False):
         else:
             # identical framing to a render of w x h (including pixel aspect)
             p = _np(cam_eval.calc_matrix_camera(depsgraph, x=w, y=h, scale_x=pa_x, scale_y=pa_y))
-        v = _np(cam_eval.matrix_world.normalized().inverted())
-        source = dict(kind='camera', camera=cam.name, camera_type=cam.data.type, render_size=[base_w, base_h])
+        try:
+            v = _np(cam_eval.matrix_world.normalized().inverted())
+        except ValueError as exc:
+            raise ViewError('Cannot invert the camera transform. Check the camera scale') from exc
+        source = dict(kind='camera', camera=cam.name, camera_type=cam_eval.data.type, render_size=[base_w, base_h])
         shift = 0.0
     else:
         w, h = preview_size(rw, rh, settings) if preview else output_size(rw, rh, settings)

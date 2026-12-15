@@ -14,8 +14,8 @@ from .i18n import iface, message, rpt
 from .i18n_data import CONTEXT
 from .projection import ProjectionError
 
-VERSION = '0.3.1'
-_ERRORS = (viewport.ViewError, cap.CaptureError, export.ExportError, EncodeError, ProjectionError, OSError)
+VERSION = '0.3.2'
+_ERRORS = (viewport.ViewError, cap.CaptureError, export.ExportError, EncodeError, ProjectionError, OSError, MemoryError)
 
 # Last export, shown in the panel (session only). `signature` = the settings it was made with, so the
 # panel can tell when the shown result no longer matches the current settings.
@@ -48,7 +48,8 @@ def writer_options(settings, source, *, base_name=None, numbering=None):
         'exr': {'compression': settings.exr_compression},
         'base_name': settings.base_name if base_name is None else base_name,
         'numbering': settings.numbering if numbering is None else numbering,
-        'overwrite': settings.overwrite, 'meta': settings.write_meta,
+        # Export As uses an exact name, but must never reactivate a disabled Overwrite checkbox.
+        'overwrite': settings.numbering == 'NONE' and settings.overwrite, 'meta': settings.write_meta,
         'privacy': settings.metadata_privacy.lower(),
         'source': source, 'version': VERSION,
     }
@@ -58,14 +59,28 @@ class UnsavedBlendError(export.ExportError):
     pass
 
 
-def output_directory(path):
+def _resolve_directory(path):
     path = (path or '').strip()
     if not path:
         raise export.ExportError(iface('Choose an output folder.'))
     if path.startswith('//') and not bpy.data.filepath:
         raise UnsavedBlendError(iface('The .blend file is not saved, so "//" has no location. Save the file or '
                                       'choose a folder with Export As.'))
-    return os.path.normpath(bpy.path.abspath(path))
+    directory = os.path.normpath(bpy.path.abspath(path))
+    if not os.path.isabs(directory) or (os.name == 'nt' and not os.path.splitdrive(directory)[0]):
+        raise export.ExportError(iface('Choose an absolute folder or start the path with "//".'))
+    return directory
+
+
+def _check_directory(directory):
+    if not os.path.isdir(directory) and os.path.lexists(directory):
+        raise export.ExportError(iface('The output path is a file or a broken link. Choose a folder.'))
+
+
+def output_directory(path):
+    directory = _resolve_directory(path)
+    _check_directory(directory)
+    return directory
 
 
 # ----------------------------------------------------------------------------- what Export will write
@@ -95,7 +110,7 @@ def planned_files(settings):
         return out
     numbering, meta = settings.numbering, settings.write_meta
     try:
-        directory = output_directory(settings.output_dir)
+        directory = _resolve_directory(settings.output_dir)
     except UnsavedBlendError:
         out.update(unsaved=True, stem=base, files=[(k, n, False) for k, n in export.file_names(base, items, meta)])
         return out
@@ -107,8 +122,13 @@ def planned_files(settings):
         return _plan_cache['value']
     t0 = time.monotonic()
     try:
-        names = os.listdir(directory) if os.path.isdir(directory) else []
+        names = os.listdir(directory)
     except OSError:
+        try:
+            _check_directory(directory)
+        except export.ExportError as exc:
+            out.update(directory=directory, error=str(exc))
+            return out
         names = []
     present = set(names)
     folded = {n.casefold() for n in names}
@@ -150,7 +170,7 @@ def capture_view(context, view, request):
     except resources.ResourceError as exc:
         raise cap.ResourceLimitError(str(exc)) from exc
     with context.temp_override(**view.override()):
-        result = cap.capture(bpy.context, request, memory_checked=True)
+        result = cap.capture(bpy.context, request, memory_checked=True, low_memory=bool(mem['warning']))
     if mem['warning']:
         result['warnings'].append(mem['warning'])
         result.setdefault('warnings_anonymous', []).append(mem['warning'])
@@ -182,6 +202,8 @@ def _finish(op, result, res, request, settings, seconds):
 
 
 def _message(exc):
+    if isinstance(exc, MemoryError):
+        return message('Out of memory. Lower the resolution or hide objects and try again')
     if isinstance(exc, export.CollisionError):
         names = exc.names
         shown = ', '.join(names[:2]) + (', …' if len(names) > 2 else '')
@@ -293,6 +315,7 @@ class VIEWPRISM_OT_export_as(bpy.types.Operator):
             output_formats(settings)
             # Freeze the view *before* the file browser takes over the context.
             self._request, self._source = export_request(context, view, settings)
+            self._signature = props.signature(settings)
             self._pointers = view.pointers()
         except _ERRORS as exc:
             return _fail(self, exc, settings)
@@ -300,7 +323,11 @@ class VIEWPRISM_OT_export_as(bpy.types.Operator):
             start = output_directory(settings.output_dir)
         except export.ExportError:
             start = os.path.expanduser('~')
-        self.filepath = os.path.join(start, settings.base_name)
+        try:
+            name = export.sanitize_stem(settings.base_name)
+        except export.NameError_:
+            name = ''  # let the user correct an invalid name in the browser
+        self.filepath = os.path.join(start, name)
         context.window_manager.fileselect_add(self)
         return {'RUNNING_MODAL'}
 
@@ -309,16 +336,10 @@ class VIEWPRISM_OT_export_as(bpy.types.Operator):
         t0 = time.perf_counter()
         if not getattr(self, '_pointers', None):
             return _fail(self, viewport.ViewError(iface('Export As must be started from a 3D Viewport.')), settings)
-        directory, name = os.path.split(bpy.path.abspath(self.filepath))
-        stem, ext = os.path.splitext(name)              # an existing file may have been picked
-        if ext.lower() in ('.png', '.exr', '.json'):
-            for suffix in (*export.SUFFIX.values(), 'meta'):
-                if stem.endswith(f'_{suffix}'):
-                    stem = stem.removesuffix(f'_{suffix}')
-                    break
-        else:
-            stem = name
         try:
+            if props.signature(settings) != self._signature:
+                raise export.ExportError(iface('Export settings changed. Open Export As again.'))
+            directory, stem = export_as_target(self.filepath)
             with _WaitCursor(context):
                 view = viewport.find(self._pointers)
                 result = capture_view(context, view, self._request)
@@ -326,9 +347,24 @@ class VIEWPRISM_OT_export_as(bpy.types.Operator):
                                                                    numbering='NONE'), directory)
         except _ERRORS as exc:
             return _fail(self, exc, settings)
-        settings.output_dir = directory + os.sep
+        settings.output_dir = os.path.join(directory, '')
         settings.base_name = stem
         return _finish(self, result, res, self._request, settings, time.perf_counter() - t0)
+
+
+def export_as_target(filepath):
+    """Validate a file browser selection before capture. Only existing pass files imply a batch name."""
+    directory, name = os.path.split(filepath)
+    directory = output_directory(directory)
+    stem, ext = os.path.splitext(name)
+    if ext.lower() not in ('.png', '.exr', '.json'):
+        stem = name
+    elif os.path.isfile(os.path.join(directory, name)):
+        for suffix in (*export.SUFFIX.values(), 'meta'):
+            if stem.endswith(f'_{suffix}'):
+                stem = stem.removesuffix(f'_{suffix}')
+                break
+    return directory, export.sanitize_stem(stem)
 
 
 class VIEWPRISM_OT_preview(bpy.types.Operator):
@@ -445,11 +481,11 @@ classes = (VIEWPRISM_OT_export, VIEWPRISM_OT_export_as, VIEWPRISM_OT_preview, VI
            VIEWPRISM_OT_settings_load_defaults)
 
 
-def register():
-    for c in classes:
-        bpy.utils.register_class(c)
+def clear_status():
+    """Do not carry the last scene's object names or export plan into another file."""
+    invalidate_plan()
+    _set_status('')
 
 
 def unregister():
-    for c in reversed(classes):
-        bpy.utils.unregister_class(c)
+    clear_status()

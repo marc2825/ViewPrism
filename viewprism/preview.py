@@ -113,10 +113,13 @@ def downsample(result, rows=THUMB_TEXTURE_HEIGHT):
 
 def _upload(rgb):
     import gpu
-    h, w = rgb.shape[:2]
-    rgba = np.ascontiguousarray(encode.to_rgba(rgb)[::-1], dtype=np.float32)   # GPU rows start at bottom
-    buf = gpu.types.Buffer('FLOAT', h * w * 4, rgba.ravel())
-    return gpu.types.GPUTexture((w, h), format='RGBA8', data=buf)
+    try:
+        h, w = rgb.shape[:2]
+        rgba = encode.to_rgba(rgb[::-1])   # GPU rows start at bottom
+        buf = gpu.types.Buffer('FLOAT', h * w * 4, rgba.ravel())
+        return gpu.types.GPUTexture((w, h), format='RGBA8', data=buf)
+    except RuntimeError as exc:
+        raise cap.GPUCaptureError(f'GPU error ({exc}); try a lower resolution') from exc
 
 
 def _encoded(result, pass_name, settings):
@@ -191,8 +194,12 @@ def refresh(context, view):
     state.warnings = list(result['warnings'])
     state.message = iface('{} × {} px, {:.0f} ms').format(request['width'], request['height'],
                                                          state.last_seconds * 1000)
-    _rebuild_texture(settings)
-    _attach()
+    try:
+        _rebuild_texture(settings)
+        _attach()
+    except Exception:
+        clear()  # no partial preview, mismatched textures or orphan handlers after an allocation failure
+        raise
     view.area.tag_redraw()
     return result
 
@@ -255,7 +262,12 @@ def settings_changed(context, which='display'):
         if not state.overlay and not settings.preview_thumbnails:
             clear()
             return
-        _rebuild_texture(settings)
+        try:
+            _rebuild_texture(settings)
+        except (cap.CaptureError, MemoryError) as exc:
+            clear()
+            state.error = str(exc) or type(exc).__name__
+            return
     elif which == 'capture':
         state.dirty = True
     if settings.preview_auto:
@@ -428,11 +440,11 @@ def _attach():
 def _detach():
     """Remove the draw and depsgraph handlers; the timer stops itself at its next tick."""
     global _draw_handle
-    if _draw_handle is not None:
-        bpy.types.SpaceView3D.draw_handler_remove(_draw_handle, 'WINDOW')
-        _draw_handle = None
     while _on_depsgraph_update in bpy.app.handlers.depsgraph_update_post:
         bpy.app.handlers.depsgraph_update_post.remove(_on_depsgraph_update)
+    if _draw_handle is not None:
+        handle, _draw_handle = _draw_handle, None
+        bpy.types.SpaceView3D.draw_handler_remove(handle, 'WINDOW')
 
 
 # ----------------------------------------------------------------------------- auto refresh
@@ -519,9 +531,11 @@ def unregister():
     global _shader, _batch
     while _on_load_pre in bpy.app.handlers.load_pre:
         bpy.app.handlers.load_pre.remove(_on_load_pre)
-    while bpy.app.timers.is_registered(_tick):
-        bpy.app.timers.unregister(_tick)
-    _detach()
     state.reset()
     _shader = None
     _batch = None
+    try:
+        while bpy.app.timers.is_registered(_tick):
+            bpy.app.timers.unregister(_tick)
+    finally:
+        _detach()

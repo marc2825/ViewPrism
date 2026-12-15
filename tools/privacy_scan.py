@@ -109,6 +109,11 @@ def strip_png_metadata(path):
 def scan_bytes(data, name):
     if name.lower().endswith('.png'):
         return png_metadata(data, name)
+    if name.lower().endswith('.blend'):
+        if not data.startswith(b'BLENDER'):
+            return [f'{name}: save the sample uncompressed so its paths can be checked']
+        # Workspace file browsers can retain a home path even with factory preferences.
+        return scan_text(data.replace(b'\0', b'\n').decode('utf-8', errors='replace'), name)
     if Path(name).suffix.lower() in TEXT_SUFFIXES or Path(name).name in ('LICENSE', 'CODEOWNERS'):
         return scan_text(data.decode('utf-8', errors='replace'), name)
     return []

@@ -14,6 +14,7 @@ import traceback
 from pathlib import Path
 
 import bpy
+import numpy as np
 
 p = argparse.ArgumentParser()
 p.add_argument('--repo', required=True)
@@ -51,6 +52,37 @@ def export_once(out):
         ret = bpy.ops.viewprism.export()
     check(ret == {'FINISHED'}, f'export returned {ret}')
     return sorted(os.listdir(out))
+
+
+def check_sample():
+    """Exercise the shipped README sample through the installed ZIP, outside the repository."""
+    sys.path.insert(0, str(Path(a.repo) / 'tools'))
+    from image_decoders import decode_exr, decode_png
+    sample = Path(a.repo) / 'tests' / 'viewprism.blend'
+    opened = bpy.ops.wm.open_mainfile(filepath=str(sample), load_ui=True, use_scripts=False)
+    check(opened == {'FINISHED'} and bpy.data.version[:2] == (4, 5), 'expected a Blender 4.5 sample')
+    check(not bpy.utils.blend_paths() and not bpy.data.texts, 'external dependencies or scripts in sample')
+    check(view3d()['region'].data.view_perspective == 'CAMERA', 'sample did not open in camera view')
+    with tempfile.TemporaryDirectory(prefix='viewprism-sample-') as folder:
+        files = export_once(folder)
+        check(len(files) == 6, f'expected six files, got {files}')
+        read = lambda name: (Path(folder) / f'pkg_0001_{name}').read_bytes()
+        meta = json.loads(read('meta.json'))
+        check(meta['resolution'] == [640, 360] and meta['camera']['source']['camera'] == 'Teaser',
+              'sample camera framing')
+        check(set(meta['id_map'].values()) == {'Arch', 'Bead', 'Block', 'Plinth', 'Sphere', 'Steps', 'Torus'},
+              f"unexpected sample IDs: {meta['id_map']}")
+        check(meta['stats']['instances'] == 5, 'expected five bead instances')
+        ids = decode_png(read('id.png'))[0][..., 0]
+        mask = decode_png(read('mask.png'))[0][..., 0] == 255
+        z = decode_exr(read('depth.exr'))[0]['Z']
+        normal = decode_png(read('normal.png'))[0]
+        check(mask.shape == (360, 640) and set(np.unique(ids)) == set(range(8)), 'incomplete sample')
+        np.testing.assert_array_equal(mask, ids > 0)
+        np.testing.assert_array_equal(mask, np.isfinite(z))
+        np.testing.assert_array_equal(mask, normal.any(axis=2))
+        check(np.all(z[mask] > 0) and not mask[0].any() and not mask[-1].any(), 'sample depth or framing')
+    return 'README sample opened with five instances and four aligned 640 x 360 passes'
 
 
 def check_saved_defaults(out):
@@ -117,6 +149,7 @@ def steps():
     export_once(out2)
     log.append('re-enabled and exported again')
     log.append(check_saved_defaults(tempfile.mkdtemp(prefix='viewprism-pkg-')))
+    log.append(check_sample())
     repo_index = next(i for i, r in enumerate(bpy.context.preferences.extensions.repos) if r.module == 'user_default')
     ret = bpy.ops.extensions.package_uninstall(repo_index=repo_index, pkg_id='viewprism')
     check(ret == {'FINISHED'}, f'uninstall returned {ret}')

@@ -20,22 +20,27 @@ HERE = Path(__file__).resolve().parent
 SUITES = {'gui': HERE / 'blender' / 'gui_suite.py', 'package': HERE / 'blender' / 'package_suite.py'}
 
 
-def crash_reports(since):
+def crash_reports(since, scratch):
     """Text of the crash reports Blender wrote to the temporary directory since then."""
-    reports = [p for p in Path(tempfile.gettempdir()).glob('*.crash.txt') if p.stat().st_mtime >= since - 1]
+    reports = [p for p in scratch.glob('*.crash.txt') if p.stat().st_mtime >= since - 1]
     return ''.join(f'\n===== {p.name}\n' + p.read_text(encoding='utf-8', errors='replace') for p in sorted(reports))
 
 
 def run(blender, suite, out, timeout, backend, only, extra):
+    with tempfile.TemporaryDirectory(prefix='viewprism-suite-') as scratch:
+        return _run(blender, suite, out, timeout, backend, only, extra, Path(scratch))
+
+
+def _run(blender, suite, out, timeout, backend, only, extra, scratch):
     result = out / f'{suite}.json'
     log = out / f'{suite}.log'
     cmd = [blender, '--factory-startup', '--disable-autoexec']
     if backend:
         cmd += ['--gpu-backend', backend]
-    env = None
-    if suite == 'package':
-        # Isolated, empty user directory: never install into the real Blender configuration.
-        env = dict(os.environ, BLENDER_USER_RESOURCES=tempfile.mkdtemp(prefix='viewprism-userres-'))
+    # Isolate preferences, recovery files, test exports and crash logs from other Blender sessions.
+    env = dict(os.environ, BLENDER_USER_RESOURCES=str(scratch / 'user'),
+               TEMP=str(scratch), TMP=str(scratch), TMPDIR=str(scratch))
+    result.unlink(missing_ok=True)  # a previous pass must not hide a missing result
     cmd += ['--python-exit-code', '1', '--python', str(SUITES[suite]), '--',
             '--repo', str(HERE.parent), '--result', str(result)]
     if only:
@@ -49,7 +54,7 @@ def run(blender, suite, out, timeout, backend, only, extra):
     except (OSError, subprocess.TimeoutExpired) as exc:
         print(f'{suite}: FAIL ({exc}); log {log}')
         return False
-    crash = crash_reports(start) if code else ''
+    crash = crash_reports(start, scratch) if code else ''
     if crash:
         with log.open('a', encoding='utf-8') as fh:
             fh.write(crash)
@@ -59,8 +64,13 @@ def run(blender, suite, out, timeout, backend, only, extra):
     except (OSError, ValueError) as exc:
         print(f'{suite}: FAIL (no result: {exc}); log {log}')
         return False
-    ok = code == 0 and isinstance(data, dict) and data.get('status') == 'pass'
-    for r in data.get('results', []):
+    results = data.get('results') if isinstance(data, dict) else None
+    if not isinstance(results, list) or not results or not all(
+            isinstance(r, dict) and r.get('test') and r.get('status') for r in results):
+        print(f'{suite}: FAIL (empty or invalid test results: {data!r}); log {log}')
+        return False
+    ok = code == 0 and data.get('status') == 'pass' and all(r['status'] == 'pass' for r in results)
+    for r in results:
         line = f"  {r['status'].upper():4} {r['test']}"
         if r['status'] == 'pass':
             line += f"  {r.get('seconds', '')}s  {r.get('detail', '')}"

@@ -488,6 +488,17 @@ def t_camera_view(ctx, vp):
     finally:
         r.engine, r.filepath, r.image_settings.file_format = saved
         r.resolution_percentage = 100
+    # A panorama cannot be represented by one projection matrix.
+    cam.data.type = 'PANO'
+    ctx.view_layer.update()
+    with ctx.temp_override(**override(window, area, region)):
+        try:
+            vp.viewport.build_request(vp.viewport.resolve(bpy.context), ctx.scene, ctx.evaluated_depsgraph_get(),
+                                      settings, ['depth'])
+            raise AssertionError('panorama silently exported as perspective')
+        except vp.viewport.ViewError as exc:
+            check('perspective and orthographic' in str(exc), str(exc))
+    cam.data.type = 'PERSP'
     region.data.view_perspective = 'PERSP'
     region.data.update()
     return f'camera frame matches world_to_camera_view (with lens shift); same sizes as renders {sizes}'
@@ -571,6 +582,45 @@ def t_fault_injection(ctx, vp):
     for k in ('depth', 'normal', 'object_id', 'mask'):
         check(np.array_equal(again[k], good[k], equal_nan=True), f'retry differs: {k}')
     return 'state restored, retry identical'
+
+
+def t_culling_and_tiles(ctx, vp):
+    """Opposite face windings, non-default caller state and an odd-sized, off-centre tile boundary."""
+    import gpu
+    from unittest.mock import patch
+    from viewprism import gpu_draw
+
+    clear_scene()
+    plane('Left', (-1, 0, -4), (.75, 1))
+    plane('Right', (1, 0, -4), (.75, 1), scale=(-1, 1, 1))
+    ctx.view_layer.update()
+    w, h = 769, 499
+    request = req(np.eye(4), ortho(1.5, w / h, .1, 10), w, h)
+    # Independent orthographic pixel-centre test, including the seam and background.
+    x = ((np.arange(w) + .5) - w / 2) * 3 / h
+    y = ((np.arange(h) + .5) - h / 2) * 3 / h
+    inside = (np.abs(y[:, None]) < 1) & (np.abs(np.abs(x) - 1) < .75)
+    real = gpu_draw._get_targets
+
+    def small_targets(width, height):
+        if width > 512:
+            raise MemoryError('injected full-frame allocation failure')
+        return real(width, height)
+
+    try:
+        for mode in ('FRONT', 'BACK', 'NONE'):
+            gpu.state.face_culling_set(mode)
+            with patch.object(gpu_draw, '_get_targets', small_targets), \
+                    patch.object(gpu.state, 'face_culling_set', side_effect=AssertionError('culling changed')):
+                res = vp.capture.capture(ctx, request)
+            check(any('tiles' in warning for warning in res['warnings']), 'fallback not reported')
+            np.testing.assert_array_equal(res['mask'], inside)
+            np.testing.assert_array_equal(res['object_id'], np.where(inside, np.where(x < 0, 1, 2), 0))
+            np.testing.assert_allclose(res['depth'], np.where(inside, 4, np.nan), atol=1e-5)
+            np.testing.assert_allclose(res['normal'][..., 2], inside, atol=1e-5)
+    finally:
+        gpu.state.face_culling_set('NONE')
+    return 'both sides rendered without changing culling. Four tiles match analytic pixels'
 
 
 def t_sizes(ctx, vp):
@@ -774,6 +824,7 @@ def t_view_lost(ctx, vp):
 
 
 def t_preview_lifecycle(ctx, vp):
+    from unittest.mock import patch
     clear_scene()
     plane('Prev', (0, 0, 0), (1, 1))
     ctx.view_layer.update()
@@ -781,6 +832,14 @@ def t_preview_lifecycle(ctx, vp):
     set_view(area, region, distance=6)
     pv = vp.preview
     before = snapshot()
+    with patch.object(pv, '_upload', side_effect=MemoryError('injected preview upload failure')):
+        try:
+            pv.refresh(ctx, vp.viewport.resolve(ctx))
+            raise AssertionError('injected preview failure ignored')
+        except MemoryError as exc:
+            check('injected' in str(exc), str(exc))
+    check(not pv.state.active and pv.state.raw is None and pv._draw_handle is None,
+          'failed preview kept data or a handler')
     with ctx.temp_override(**override(window, area, region)):
         check(bpy.ops.viewprism.preview() == {'FINISHED'}, 'preview failed')
     check(pv.state.active and pv.state.texture is not None, 'preview texture missing')
@@ -1048,6 +1107,27 @@ def t_planned_files(ctx, vp):
     out = tempfile.mkdtemp(prefix='viewprism-plan-')
     s = vp.props.settings(ctx)
     settings_for_test(s, out)
+    s.overwrite = True
+    opts = vp.operators.writer_options(s, {}, numbering='NONE')
+    check(not opts['overwrite'], 'Export As reactivated the disabled Overwrite checkbox')
+    s.numbering = 'NONE'
+    check(vp.operators.writer_options(s, {}, numbering='NONE')['overwrite'], 'explicit overwrite ignored')
+    s.overwrite, s.numbering = False, 'AUTO'
+    with tempfile.TemporaryDirectory() as folder:
+        target = Path(folder) / 'wall_normal.png'
+        check(vp.operators.export_as_target(str(target))[1] == 'wall_normal', 'new stem shortened')
+        target.touch()
+        check(vp.operators.export_as_target(str(target))[1] == 'wall', 'existing pass suffix duplicated')
+        s.output_dir = str(target)
+        check(vp.operators.planned_files(s)['error'], 'file used as output folder')
+        try:
+            vp.operators.output_directory(s.output_dir)
+            raise AssertionError('existing file accepted as an export directory')
+        except vp.operators.export.ExportError:
+            pass
+    s.output_dir = 'plain-relative-folder'
+    check(vp.operators.planned_files(s)['error'], 'unsafe relative folder accepted')
+    s.output_dir = out + os.sep
     s.base_name = 'plan'
     vp.operators.invalidate_plan()
     first = vp.operators.planned_files(s)
@@ -1358,13 +1438,31 @@ def t_reregister_clean(ctx, vp):
     def fails():
         real()
         raise RuntimeError('expected by t_reregister_clean')
-    vp.operators.unregister = fails
-    try:
+    from contextlib import redirect_stderr
+    from io import StringIO
+    from unittest.mock import patch
+    errors = StringIO()
+    with patch.object(vp.operators, 'unregister', fails), redirect_stderr(errors):
         viewprism.unregister()
-    finally:
-        vp.operators.unregister = real
+    check('expected by t_reregister_clean' in errors.getvalue(), 'cleanup failure was not reported')
+    check(errors.getvalue().count('Traceback') == 1, 'unexpected cleanup errors: ' + errors.getvalue())
     check(not hasattr(bpy.types, 'VIEWPRISM_PT_main') and not hasattr(ctx.window_manager, 'viewprism') and not ours(),
           'a failing module kept others registered')
+    real_register = bpy.utils.register_class
+
+    def fail_midway(cls):
+        if cls is vp.operators.classes[2]:
+            raise RuntimeError('injected class registration failure')
+        return real_register(cls)
+
+    with patch.object(bpy.utils, 'register_class', fail_midway):
+        try:
+            viewprism.register()
+            raise AssertionError('failed registration ignored')
+        except RuntimeError as exc:
+            check('injected' in str(exc), str(exc))
+    check(not any(cls.is_registered for cls in vp.operators.classes + vp.props.classes), 'partial registration')
+    check(not hasattr(ctx.window_manager, 'viewprism') and not ours(), 'settings or handlers left after failure')
     viewprism.register()
     check(hasattr(bpy.types, 'VIEWPRISM_PT_main'), 're-register after a failure')
     return 'unregister removes handlers, draw callbacks, timers (also if one module fails); re-register works'
@@ -1407,7 +1505,7 @@ def t_deviation_warnings(ctx, vp):
 
 TESTS = [t_registration, t_empty_scene, t_deviation_warnings, t_visibility, t_local_view, t_modifier_and_scale, t_instances,
          t_large_scene_savings,
-         t_viewport_matrices, t_camera_view, t_repeat_and_leak, t_fault_injection, t_sizes, t_multi_area,
+         t_viewport_matrices, t_camera_view, t_repeat_and_leak, t_fault_injection, t_culling_and_tiles, t_sizes, t_multi_area,
          t_precision, t_edit_mode, t_operator_export, t_view_lost, t_preview_lifecycle, t_preview_debounce,
          t_preview_thumbnails, t_preview_stays_current, t_planned_files, t_panel_states,
          t_multi_window,
@@ -1420,7 +1518,7 @@ def write(status, **extra):
                 gpu={k: getattr(gpu.platform, k)() for k in ('backend_type_get', 'vendor_get', 'renderer_get',
                                                             'version_get') if hasattr(gpu.platform, k)}, **extra)
     a.result.write_text(json.dumps(info, indent=2, ensure_ascii=False), encoding='utf-8')
-    print('VIEWPRISM_SUITE', status, flush=True)
+    print('VIEWPRISM_SUITE', 'running ' + extra['running'] if extra.get('incomplete') else status, flush=True)
 
 
 start = time.monotonic()
@@ -1445,6 +1543,8 @@ def suite():
         vp = argparse.Namespace(**{m: importlib.import_module(f'viewprism.{m}') for m in
                                    ('capture', 'viewport', 'props', 'preview', 'operators')})
         only = set(filter(None, a.only.split(',')))
+        unknown = only - {test.__name__ for test in TESTS}
+        check(not unknown, f'unknown GUI tests: {sorted(unknown)}')
         for t in TESTS:
             if only and t.__name__ not in only:
                 continue

@@ -59,6 +59,8 @@ class Names(unittest.TestCase):
             export.output_items({'depth': ['PNG8', 'PNG16']})
         with self.assertRaises(export.ExportError):
             export.output_items({'mask': ['EXR']})
+        with self.assertRaises(export.ExportError):
+            export.output_items({'mask': ['PNG8'], 'typo': ['PNG8']})
 
     def test_plan_auto_and_none(self):
         items = export.output_items({'depth': ['PNG8']})
@@ -138,6 +140,11 @@ class Writing(unittest.TestCase):
             res = writer.export_capture(synthetic_result(), writer.default_options(), os.path.join(f, 'sub'))
             self.assertEqual(res['written'], [])
             self.assertTrue(res['failed'])
+            for mode in ('AUTO', 'NONE'):
+                opts = dict(writer.default_options(), numbering=mode)
+                res = writer.export_capture(synthetic_result(), opts, f)
+                self.assertEqual(res['written'], [])
+                self.assertEqual({err.code for err in res['failed']}, {'bad_path'})
 
 
 class EndToEnd(unittest.TestCase):

@@ -50,12 +50,18 @@ def main():
     out = a.out.resolve()
     out.mkdir(parents=True, exist_ok=True)
     version = re.search(r'^version\s*=\s*"([^"]+)"', (SRC / 'blender_manifest.toml').read_text(encoding='utf-8'), re.M).group(1)
-    zpath = out / f'viewprism-{version}.zip'
-    if zpath.exists():
-        zpath.unlink()
+    # Keep a previous working package intact until the replacement passes all checks.
+    with tempfile.TemporaryDirectory(prefix='viewprism-build-', dir=out) as tmp:
+        return build(a, out, Path(tmp), version)
+
+
+def build(a, out, tmp, version):
+    zpath = tmp / f'viewprism-{version}.zip'
     logp = out / 'build.log'
     ok = True
-    staging = stage(Path(tempfile.mkdtemp(prefix='viewprism-stage-')))
+    staging = tmp / 'source'
+    staging.mkdir()
+    stage(staging)
     with logp.open('w', encoding='utf-8') as log:
         v = run([a.blender, '--factory-startup', '--command', 'extension', 'validate', str(staging)], log)
         ok &= v.returncode == 0
@@ -65,11 +71,18 @@ def main():
         if ok:
             vz = run([a.blender, '--factory-startup', '--command', 'extension', 'validate', str(zpath)], log)
             ok &= vz.returncode == 0
-    shutil.rmtree(staging, ignore_errors=True)
     problems = []
     if zpath.is_file():
         with zipfile.ZipFile(zpath) as zf:
             names = zf.namelist()
+            expected = {p.name for p in SRC.glob('*.py')} | {'LICENSE', 'blender_manifest.toml'}
+            if len(set(names)) != len(names):
+                problems.append('duplicate entries in ZIP')
+            for missing in sorted(expected - set(names)):
+                problems.append(f'missing from ZIP: {missing}')
+            for n in sorted(expected.intersection(names) - {'LICENSE'}):
+                if zf.read(n) != (SRC / n).read_bytes():
+                    problems.append(f'{n} in the ZIP differs from the source')
             if 'LICENSE' not in names:
                 problems.append('LICENSE missing from the ZIP')
             elif zf.read('LICENSE') != LICENSE.read_bytes():
@@ -84,13 +97,15 @@ def main():
         problems.append(f'operators.VERSION does not match manifest version {version}')
     print(logp.read_text(encoding='utf-8'))
     if zpath.is_file():
-        print('ZIP:', zpath, f'({zpath.stat().st_size} bytes)')
+        print('ZIP:', zpath.name, f'({zpath.stat().st_size} bytes)')
         with zipfile.ZipFile(zpath) as zf:
             for n in sorted(zf.namelist()):
                 print('  ', n)
     for p in problems:
         print('PROBLEM:', p)
     ok &= not problems
+    if ok:
+        print('Package:', zpath.replace(out / zpath.name))
     print('BUILD', 'PASS' if ok else 'FAIL')
     return 0 if ok else 1
 

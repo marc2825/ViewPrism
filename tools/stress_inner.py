@@ -104,7 +104,7 @@ def build(ov, instances):
     rv3d.view_rotation = (0.82, 0.42, 0.18, 0.35)
     rv3d.update()
     bpy.context.view_layer.update()
-    return grid * grid
+    return instances
 
 
 def run():
@@ -116,7 +116,8 @@ def run():
     import gpu
     info['gpu'] = {k: getattr(gpu.platform, k)() for k in ('backend_type_get', 'renderer_get', 'version_get')}
     n_inst = build(ov, a.instances)
-    info['instances'] = n_inst
+    info['requested_instances'] = n_inst
+    info['instances'] = sum(inst.is_instance for inst in bpy.context.evaluated_depsgraph_get().object_instances)
     s = bpy.context.window_manager.viewprism
     s.use_depth = s.use_normal = s.use_object_id = s.use_mask = True
 
@@ -144,7 +145,10 @@ def run():
         wres = writer.export_capture(res, opts, out_dir)
         t_exp = time.perf_counter() - t0
         cur_after_exp, peak_exp = memory()
+        if wres['failed'] or not res['mask'].any():
+            raise AssertionError(f"{size} failed or empty: {[f.code for f in wres['failed']]}")
         rows.append(dict(size=[w, h], megapixels=round(w * h / 1e6, 2), capture_s=round(t_cap, 3),
+                         warnings=res['warnings_anonymous'], low_memory=res.get('low_memory', False),
                          export_s=round(t_exp, 3), stages_s=res['stats']['seconds'], triangles=res['stats']['triangles'],
                          failed=[f.code for f in wres['failed']],
                          process_mb=dict(before=round(base_cur / 1e6), after_capture=round(cur_after_cap / 1e6),
@@ -201,13 +205,17 @@ def run():
     gpu_draw._get_targets = boom
     try:
         capture_at(3840, 2160)
-        info['recovery'] = 'failure was not raised'
-    except Exception as exc:
+        raise AssertionError('injected GPU failure was not raised')
+    except cap.GPUCaptureError as exc:
+        if 'injected' not in str(exc):
+            raise
         info['recovery_error'] = f'{type(exc).__name__}: {exc}'
     finally:
         gpu_draw._get_targets = real
     res, _src, t = capture_at(3840, 2160)
     info['recovery'] = dict(capture_after_failure_s=round(t, 3), foreground=int(res['mask'].sum()) > 0)
+    if not info['recovery']['foreground']:
+        raise AssertionError('capture after GPU failure was empty')
     viewprism.unregister()
     return info
 

@@ -152,6 +152,14 @@ def crop_to_aspect(p, src_aspect, dst_aspect):
     return s @ p
 
 
+def tile_projection(p, width, height, x, y, w, h):
+    """Project a top-left pixel rectangle into a full tile, preserving clip Z and W."""
+    tile = p.copy()
+    tile[0] = (width * p[0] + (width - 2 * x - w) * p[3]) / w
+    tile[1] = (height * p[1] + (2 * y + h - height) * p[3]) / h
+    return tile
+
+
 def shift_ortho_origin_to_near(view, p):
     """For orthographic views whose near plane lies behind the eye (Blender's viewport
     uses near = -clip_end/2), move the view origin onto the near plane so that every
