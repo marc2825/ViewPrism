@@ -1,12 +1,10 @@
 # SPDX-FileCopyrightText: 2026 marc2825
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Run the ViewPrism Blender test suites in fresh Blender processes.
+"""Run the Blender test suites in fresh Blender processes.
 
     python tests/run_blender_tests.py --blender <blender.exe> [--suite gui|package|all] [--gpu-backend vulkan|opengl]
 
-A suite passes only if Blender exits with code 0 and writes JSON with status == "pass".
-Timeouts, missing results and skips are failures. Logs and JSON are kept in --out.
-"""
+A suite passes only with exit code 0 and a JSON result with status "pass"; logs go to --out."""
 import argparse
 import json
 import os

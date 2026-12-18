@@ -1,12 +1,7 @@
 # SPDX-FileCopyrightText: 2026 marc2825
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""3D View sidebar (N panel) UI.
-
-Layout (top to bottom): Passes (one row per pass: export checkbox, file summary, preview eye, settings
-popover), Size, Output (folder, name, numbering and the list of files Export will write), the Export
-buttons and the result of the last export. Rarely changed options live in two closed sub-panels.
-Every setting of a pass is reached from its own row (one place per pass).
-"""
+"""3D View sidebar: one row per pass, Size, Output with the files Export will write, the
+Export buttons and the last result. Rarely changed options are in two closed sub-panels."""
 import os
 import unicodedata
 

@@ -1,12 +1,8 @@
 # SPDX-FileCopyrightText: 2026 marc2825
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Generate README images from real ViewPrism output in a sandboxed GUI Blender.
+"""README and listing images from real exports of tests/viewprism.blend, in English and Japanese.
 
-Use tools/screenshots.py to set up the isolated profile and input file.
-
-Opens a temporary copy of tests/viewprism.blend. Exports all four passes through the
-operator, then captures the viewport and the panel in English and Japanese.
-"""
+Run through tools/screenshots.py, which sets up the isolated profile."""
 import argparse
 import os
 import sys

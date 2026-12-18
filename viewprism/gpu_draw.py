@@ -1,17 +1,9 @@
 # SPDX-FileCopyrightText: 2026 marc2825
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Single geometry pass on the GPU (Blender ``gpu`` module only; no bgl, no raw OpenGL).
+"""The geometry pass, with Blender's gpu module only.
 
-One draw of every visible item per tile into two RGBA32F colour targets plus a DEPTH_COMPONENT32F
-depth target (multiple render targets). Because depth, normal, ID and coverage are
-written by the same fragment, the passes are pixel-aligned by construction.
-
-* target 0: (nx, ny, nz, -z_view)       camera-space unit normal and planar depth
-* target 1: (object_id, coverage, 0, 0)  id as float (exact up to 2**24)
-
-Visibility uses a remapped depth (log for perspective, linear for orthographic) written
-to gl_FragDepth; see projection.depth_mapping. Per-object push constants use 64 bytes.
-"""
+Each item is drawn once per tile into two RGBA32F targets, (normal, -z_view) and (id, coverage), so
+every pass comes from the same fragment. Visibility uses projection.depth_mapping."""
 import numpy as np
 
 _shader = None
@@ -125,13 +117,8 @@ def _idle_release():
 
 
 def _get_targets(width, height):
-    """Textures are reused between same-size captures; the framebuffer is not.
-
-    OpenGL framebuffer objects belong to the GL context they were created in (one per window), so a
-    cached framebuffer must never outlive or cross contexts (Blender 4.5 crashed after the window
-    that created it was closed). Textures are shared between contexts, so only they are cached and a
-    small framebuffer is created and freed within each capture.
-    """
+    """Textures are reused between same-size captures, the framebuffer never: it belongs to one
+    window's GL context, and a cached one crashed 4.5 after its window closed."""
     import time
     import gpu
     global _targets
@@ -184,13 +171,9 @@ def make_batches(meshes, sh):
 
 
 def render(width, height, projection, items, modelviews, batches, depth_params, *, geometry=True, _after_draw=None):
-    """Draw `items`, each with its model-view matrix (N,4,4), and read back. Returns
-    (geom (H,W,4) float32, ident (H,W,4) float32), top-left rows.
-
-    GPU state (depth test/mask, blend, viewport, framebuffer) is restored on success and on
-    failure. Face culling is never changed. ``_after_draw`` is a test seam (fault
-    injection) called after drawing.
-    """
+    """Draw `items` with their model-view matrices (N,4,4) and read back (geom, ident), each
+    (H,W,4) float32 in top-left rows. GPU state is restored and face culling is never changed.
+    `_after_draw` is a test seam."""
     import gpu
 
     sh = shader()
@@ -230,9 +213,8 @@ def render(width, height, projection, items, modelviews, batches, depth_params, 
                     batches[it.mesh_key].draw(sh)
                 if _after_draw is not None:
                     _after_draw()
-                # Read all 4 channels (reading fewer channels is backend dependent: it failed on
-                # Vulkan) into flat 1-D buffers: Blender 4.5 exports the default (h, w, 4) Buffer
-                # through a non-contiguous buffer protocol, which NumPy cannot view.
+                # All four channels (fewer failed on Vulkan) into flat buffers: NumPy cannot view
+                # the (h, w, 4) Buffer of Blender 4.5.
                 try:
                     buf_geom = gpu.types.Buffer('FLOAT', width * height * 4) if geometry else None
                     buf_id = gpu.types.Buffer('FLOAT', width * height * 4)

@@ -1,12 +1,10 @@
 # SPDX-FileCopyrightText: 2026 marc2825
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Run the resource stress test in a fresh sandboxed Blender and sample GPU memory with nvidia-smi.
+"""Run the resource stress test in a fresh sandboxed Blender; GPU memory comes from nvidia-smi.
 
     python tools/stress.py --blender <blender.exe> [--gpu-backend vulkan|opengl] [--out DIR]
 
-GPU memory is only available on NVIDIA GPUs with nvidia-smi on PATH; otherwise it is reported as not
-measured. Results are written to <out>/stress.json (+ the Blender log).
-"""
+Writes <out>/stress.json and the Blender log."""
 import argparse
 import json
 import os

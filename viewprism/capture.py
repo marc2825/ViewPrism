@@ -1,28 +1,14 @@
 # SPDX-FileCopyrightText: 2026 marc2825
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Public capture entry point - the same function serves the UI and the test harness.
+"""capture(context, request): the one entry point for the UI and the tests.
 
-    capture(context, request) -> dict
+request: width, height; view_matrix (world -> view, affine) and projection_matrix (OpenGL style),
+both 4x4 row-major; passes from PASSES; optional normal_mode 'SHADED' | 'FLAT' and id_mode
+'OBJECT' | 'INSTANCER' | 'INSTANCE'. Visibility follows the 3D viewport of `context`.
 
-request keys
-    width, height        int, output size in pixels
-    view_matrix          4x4 row-major world -> view (affine)
-    projection_matrix    4x4 row-major OpenGL-style projection (NDC z in [-1, 1])
-    passes               subset of ('depth', 'normal', 'object_id', 'mask')
-    normal_mode          optional 'SHADED' (default: corner normals as displayed) | 'FLAT'
-    id_mode              optional 'OBJECT' (default) | 'INSTANCER' | 'INSTANCE'
-
-context must provide a VIEW_3D space (visibility follows that viewport: local view,
-hidden objects, excluded collections, object-type filters).
-
-Result (arrays are new, top-left row order, owned by the caller)
-    depth      float32 (H,W)   planar view depth -Z_view in scene units, NaN background
-    normal     float32 (H,W,3) camera-space unit normal (+X right, +Y up, +Z to viewer), 0 bg
-    object_id  uint32 (H,W)    0 background, 1..N objects
-    mask       bool (H,W)      foreground == finite depth == object_id > 0
-    id_map     dict[int, str]  id -> object name (name_full)
-    info, warnings, stats
-"""
+Result: new arrays in top-left row order: depth float32 (planar -Z_view, NaN background), normal
+float32 (H,W,3) in camera space, object_id uint32 (0 background), mask bool; id_map {id: name};
+info, warnings, stats."""
 import time
 
 import numpy as np
@@ -126,9 +112,8 @@ def remember_windows(context):
 
 
 def _ensure_gpu_context(context):
-    """After a window was opened or closed Blender may have no current GPU context until it
-    redraws. On Blender 4.5 GPU calls in that state crash (5.x raises an error), so draw the
-    windows once first. This only happens when the set of windows changed since the last capture."""
+    """Redraw once if windows were opened or closed since the last capture: until then Blender
+    may have no GPU context, and GPU calls crash 4.5."""
     import bpy
     wm = context.window_manager
     current = frozenset(w.as_pointer() for w in wm.windows)
@@ -142,8 +127,8 @@ def _ensure_gpu_context(context):
 
 
 def _in_view(items, meshes, view, projection):
-    """(items, model-view matrices, meshes) without what cannot touch the image: a close view of a large
-    scene then uploads and draws only what it shows. IDs, warnings and statistics are not affected."""
+    """Drop items whose bounds cannot touch the image, so a close view of a large scene uploads
+    and draws only what it shows. IDs are assigned before."""
     if not items:
         return items, np.empty((0, 4, 4)), meshes, np.empty((0, 2, 3))
     modelviews = view @ np.array([it.matrix for it in items])
@@ -202,8 +187,8 @@ def _draw_passes(req, items, modelviews, boxes, batches, depth_params, after_dra
         except gpu_draw.TargetAllocationError:
             if max(width, height) <= 512:
                 raise
-    # Drop the failed draw's traceback (and its buffers) before retrying. Limit both
-    # dimensions, keep the original camera and depth mapping, and upload meshes just once.
+    # Retry outside the except block, so the failed draw's buffers are freed first. Tiles keep the
+    # projection's depth mapping and reuse the uploaded meshes.
     side = min(2048, (max(width, height) + 1) // 2)
     for y in range(0, height, side):
         for x in range(0, width, side):

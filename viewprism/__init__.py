@@ -1,10 +1,8 @@
 # SPDX-FileCopyrightText: 2026 marc2825
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""ViewPrism - export pixel-aligned Depth / Normal / Object ID / Mask from the current 3D viewport.
+"""ViewPrism: export aligned depth, normal, object ID and mask images from the current 3D viewport.
 
-Pure modules (projection, encode, png, exr, export, writer, resources, i18n_data) do not import bpy, so they can be
-unit-tested outside Blender. Blender-facing modules are imported lazily in register().
-"""
+Blender modules are imported in register(), so the pure modules can be tested without Blender."""
 
 _modules = []
 

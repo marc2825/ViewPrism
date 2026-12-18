@@ -27,8 +27,7 @@
 
 上段は左から深度（手前が白）とカメラ空間の法線、下段はオブジェクト ID とマスクです。ID はプレビューで色分けし、ファイルには整数で保存します。ID の単位を「オブジェクト」から「インスタンス」に変えると、手前の 5 つの小球にそれぞれ別の ID が付きます。
 
-> **プレリリース**（Blender 4.5 以上）。ViewPrism 0.3.2 を Windows 11・NVIDIA で、Blender 4.5.17（OpenGL）と 5.3.1（Vulkan・OpenGL）を使って検証しました。
-> 過去の CI 結果は [QA レポート](docs/QA_REPORT.md)、実操作と他のハードウェアでの確認状況は [#9](https://github.com/marc2825/ViewPrism/issues/9) を参照してください。
+> **プレリリース**（Blender 4.5 以上）。Windows 11・NVIDIA（Blender 4.5 と 5.3）と、Linux のソフトウェア OpenGL（4.5〜5.3）で検証しています。macOS、AMD・Intel GPU は未検証です。詳細は [QA レポート](docs/QA_REPORT.md) と [#9](https://github.com/marc2825/ViewPrism/issues/9) を参照してください。
 
 ## 特長
 
@@ -41,8 +40,7 @@ Blender 標準のパスは正確ですが、カメラ、ビューレイヤーの
 
 ## インストール
 
-1. [Releases](https://github.com/marc2825/ViewPrism/releases) から `viewprism-<version>.zip` をダウンロード（プレリリースはその旨を表示。`.sha256` ファイルも添付）。ソースからビルドする場合:
-   `python tools/build_extension.py --blender "<path>/blender.exe"` → `dist/viewprism-<version>.zip`
+1. [Releases](https://github.com/marc2825/ViewPrism/releases) から `viewprism-<version>.zip` をダウンロード（SHA-256 も添付）。
 2. Blender ›「編集」›「プリファレンス」›「エクステンションを入手」› ⌄ ›「ディスクからインストール…」でZIPを選択。
 3. 3Dビューポート › サイドバー（N）› **ViewPrism** タブ。
 
@@ -103,27 +101,11 @@ Blender 標準のパスは正確ですが、カメラ、ビューレイヤーの
 
 カメラとコンポジタを既に用意しているなら、Blender 標準のパスが基準です（シェーディング効果も反映されます）。AI向けアドオンの多くはカメラとコンポジタでレンダリングし、コンポジタ設定を書き換えたり消したりするものもあります。ViewPrism が優れていない点も含めた比較は [docs/COMPETITORS.md](docs/COMPETITORS.md) を参照してください。
 
-## 開発
+## リンク
 
-```
-# 純粋テスト（Blender UI 不要。Blender 同梱の NumPy 入り Python を使用）
-"<blender dir>/5.3/python/bin/python.exe" -m unittest discover -s tests/pure
-# 全検証: 独立ハーネス、GPUバックエンド別GUIスイート、ビルド、パッケージ導入/削除（--bench で性能比較）
-python tools/run_all_checks.py --blender "<path>/blender.exe"
-```
-
-CI（GitHub Actions）では次を実行します。
-
-- lint と Windows/Linux での純粋テスト
-- 全履歴を対象にしたシークレット・プライバシースキャン
-- Linux 上の Blender 4.5 LTS・5.0・5.1・5.2・5.3 による全検証（Xvfb + Mesa ソフトウェア OpenGL）
-- Windows 上の 4.5 LTS・5.3 によるバックグラウンド検証
-
-`vX.Y.Z` タグを push すると、検証済みZIPとその SHA-256 を GitHub リリースとして公開します（1.0 未満はプレリリース）。
-
-- `viewprism/` — アドオン本体（`projection`、`encode`、`png`、`exr`、`export`、`writer` は `bpy` を使いません）。UI もテストも同じ入口 `viewprism.capture.capture(context, request)` を通ります。
-- `viewpass-dev/` — 独立検証ハーネスと仕様書（変更していません）。
-- 設計: [docs/decisions/0001-renderer.md](docs/decisions/0001-renderer.md) · 状況: [docs/STATUS.md](docs/STATUS.md) · テスト: [docs/TEST_MATRIX.md](docs/TEST_MATRIX.md) · [CONTRIBUTING.md](CONTRIBUTING.md)
+- [変更履歴](CHANGELOG.md) · [ロードマップ](docs/ROADMAP.md) · [QA レポート](docs/QA_REPORT.md) · [性能測定](docs/PERFORMANCE.md)
+- [開発者ガイド](docs/DEVELOPMENT.md) と [コントリビューション](CONTRIBUTING.md): テスト、ビルド、設計（[ADR 0001](docs/decisions/0001-renderer.md)）
+- 不具合や要望は [Issues](https://github.com/marc2825/ViewPrism/issues) へ。セキュリティの問題は [SECURITY.md](SECURITY.md) に従って非公開で報告してください。
 
 ## ライセンス
 

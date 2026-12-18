@@ -1,15 +1,13 @@
 # SPDX-FileCopyrightText: 2026 marc2825
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Scan files (or the whole git history) for private data and credentials.
+"""Scan files or the whole git history for private data and credentials.
 
     python tools/privacy_scan.py                 # tracked files in the working tree
     python tools/privacy_scan.py --history       # every blob reachable from any ref
     python tools/privacy_scan.py PATH [PATH...]  # specific files/directories
 
-Detects e-mail addresses (any provider), user-home paths (Windows, macOS, Linux, WSL), common
-credential formats and PNG text/EXIF metadata. Findings are reported with the matched value masked,
-so running this in CI does not republish what it finds. Exit code 1 when anything is found.
-"""
+Finds e-mail addresses, user-home paths, common credential formats and PNG metadata. Matches are
+printed masked, so CI does not republish them. Exit code 1 when anything is found."""
 import argparse
 import os
 import re

@@ -1,14 +1,10 @@
 # SPDX-FileCopyrightText: 2026 marc2825
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Validate and build the ViewPrism extension ZIP with Blender's own tooling, then audit it.
+"""Validate, build and audit the extension ZIP with Blender's own tooling.
 
     python tools/build_extension.py --blender <blender.exe> [--out dist]
 
-The add-on sources (viewprism/) are staged together with the repository LICENSE (GPL-3.0-or-later
-requires distributed copies to include the license text) and built with
-`blender --command extension build`. The build fails if validation fails or if the ZIP contains
-anything other than add-on files + LICENSE (no tests, harness, caches, VCS data, private data).
-"""
+The ZIP may hold only the add-on sources and LICENSE, identical to the repository."""
 import argparse
 import re
 import shutil

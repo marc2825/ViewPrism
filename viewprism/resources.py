@@ -1,17 +1,9 @@
 # SPDX-FileCopyrightText: 2026 marc2825
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Memory estimates and guards (pure: no bpy).
+"""Memory estimates and guards (no bpy).
 
-The per-pixel constants were measured with tools/stress.py (process peak over baseline while capturing
-and exporting all passes, docs/PERFORMANCE.md) and rounded up.
-
-Policy:
-* **refuse** when the estimate exceeds HARD_FRACTION of the memory that can still be committed
-  (physical + pagefile/swap): allocations would fail or Blender could be killed;
-* **warn** when it exceeds SOFT_FRACTION of the free physical memory: it will work but may page and be
-  slow.
-GPU memory cannot be queried portably from Blender; GPU allocation failures are reported as errors.
-"""
+The per-pixel figures were measured with tools/stress.py and rounded up. Refuse above HARD_FRACTION
+of committable memory, warn above SOFT_FRACTION of free RAM. GPU memory cannot be queried."""
 import os
 import sys
 

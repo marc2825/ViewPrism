@@ -1,20 +1,9 @@
 # SPDX-FileCopyrightText: 2026 marc2825
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Pure export planning and safe file writing (no bpy).
+"""File names, collision checks and safe writing for one export (no bpy).
 
-* Output names are ``<stem>_<suffix>.<ext>`` inside one user-chosen directory.
-* The whole batch is checked for collisions *before* anything is written; existing
-  files are never overwritten unless the caller explicitly allows it.
-* Every file is written to a temporary sibling and then published atomically: without
-  overwrite through ``os.rename`` (Windows, never replaces) or a hard link (elsewhere); both
-  fail if anything exists at the name, so a file created by another writer in the meantime is
-  never replaced. File systems without hard links (FAT/exFAT, some network shares) use an
-  exclusive placeholder instead. With overwrite: ``os.replace``.
-* Automatic numbering reserves its number with an exclusive lock file, so concurrent exports
-  (also from other Blender processes) never pick the same name.
-* Failures are reported per file with a stable error code and a path-free message for
-  shareable metadata; the detailed exception text stays local.
-"""
+Nothing is overwritten unless the caller allows it (see plan() and _publish_no_clobber()). Failures
+are reported per file, with a path-free error code for shareable metadata."""
 import errno
 import json
 import os
@@ -76,9 +65,8 @@ def sanitize_stem(stem):
 
 
 def output_items(passes):
-    """passes: dict pass -> iterable of formats. Returns [(key, suffix, ext)] in a stable order.
-    key is e.g. 'depth:PNG8'. Raises ExportError for unsupported formats or two PNG formats
-    of the same pass (they would share a file name)."""
+    """[(key, suffix, ext)] in a stable order for {pass: formats}; key is e.g. 'depth:PNG8'.
+    Raises ExportError for unsupported formats or two PNGs of one pass."""
     unknown = [p for p in passes if p not in FORMATS]
     if unknown:
         raise ExportError(f'unknown passes: {unknown}')
@@ -113,17 +101,12 @@ def _ensure_directory(directory):
 
 def plan(directory, base, items, *, numbering='AUTO', overwrite=False, meta=True,
          exists=os.path.lexists, start=1, reserve=False):
-    """Choose the final stem and paths. Returns dict(stem, files=[(key, name, path)], overwrite, lock).
+    """Choose the stem and paths: dict(stem, files=[(key, name, path)], overwrite, lock).
 
-    numbering 'AUTO': stem = f'{base}_{n:04d}' with the smallest n >= start for which no output file
-    (nor a reservation of another export) exists; it never overwrites. With reserve=True the number is
-    reserved by creating `.<stem>.viewprism-lock` exclusively, so concurrent exports (threads or other
-    Blender processes) cannot pick the same stem; call release(plan) afterwards. A lock older than
-    STALE_LOCK_SECONDS whose files do not exist was left by a crash: that number is used again (with
-    reserve=True the stale lock is replaced; exclusive creation still decides between racing exports).
-    'NONE': stem = base; existing files raise CollisionError unless overwrite=True.
-    Existence uses lexists, so dangling symlinks count as existing.
-    """
+    'AUTO' adds the smallest free number from `start`. With reserve=True an exclusive lock file holds it
+    against other exports until release(); a lock older than STALE_LOCK_SECONDS is reused.
+    'NONE' uses `base` and raises CollisionError for existing files unless overwrite=True.
+    Dangling symlinks count as existing."""
     base = sanitize_stem(base)
     if not items and not meta:
         raise ExportError('nothing to export')
@@ -221,17 +204,10 @@ def _temp_name(name):
 
 
 def _publish_no_clobber(tmp, path):
-    """Move tmp to path only if nothing exists at path. Returns once the file is published.
+    """Move tmp to path only if nothing exists there.
 
-    * Windows: ``os.rename`` (MoveFileEx without REPLACE_EXISTING) is atomic and fails if anything,
-      even a dangling link, is at `path`. One step, so nothing is left behind.
-    * Elsewhere: a hard link fails the same way; the temporary name is then removed. Once the link
-      exists the file is published, so a failure to remove the temporary name is not an export error.
-    * File systems without hard links (FAT/exFAT, some network shares): an exclusive placeholder (see
-      _publish_via_placeholder). Files that already exist and other ViewPrism exports are still never
-      replaced; the remaining gap is a program that itself *replaces* the empty placeholder in the
-      microseconds before it is swapped.
-    """
+    Windows renames without replacing; elsewhere a hard link fails the same way. File systems without
+    hard links (FAT/exFAT, some shares) use _publish_via_placeholder()."""
     name = os.path.basename(path)
     if os.name == 'nt':
         try:
@@ -253,8 +229,9 @@ def _publish_no_clobber(tmp, path):
 
 
 def _publish_via_placeholder(tmp, path, _before_replace=None):
-    """Publication without hard links: create an empty placeholder exclusively (fails if anything exists), check right before the swap that the placeholder is still ours (same
-    file, still empty) and then replace it atomically. `_before_replace` is a test seam."""
+    """Create an empty placeholder exclusively, check just before the swap that it is still ours,
+    then replace it. Only a program that replaces the placeholder in that instant could lose its file.
+    `_before_replace` is a test seam."""
     name = os.path.basename(path)
     try:
         fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY | getattr(os, 'O_NOFOLLOW', 0), 0o644)
@@ -284,12 +261,8 @@ def _publish_via_placeholder(tmp, path, _before_replace=None):
 
 
 def atomic_write(path, data, *, overwrite=False, _before_publish=None):
-    """Write bytes to `path` through a temporary file in the same directory.
-
-    overwrite=False never replaces anything at `path`, even if another writer creates it between the
-    checks and the publication (see _publish_no_clobber). overwrite=True uses os.replace. The
-    temporary file is removed on every failure. `_before_publish` is a test seam.
-    """
+    """Write bytes through a temporary file in the same folder. Without overwrite nothing at `path`
+    is replaced, even if it appears meanwhile. `_before_publish` is a test seam."""
     directory = os.path.dirname(path)
     # Anything already at the name (file, link, dangling link) is a collision first: on Windows the
     # real path of a dangling link can keep 8.3 short names and would otherwise look "outside".
@@ -402,16 +375,10 @@ class Failure:
 
 
 def write_batch(the_plan, producers, workers=4):
-    """producers: dict key -> zero-argument callable returning bytes.
+    """Write every planned file, continuing after failures: dict(written=[name], failed=[Failure]).
 
-    Writes every planned file, continuing after individual failures.
-    Returns dict(written=[name], failed=[Failure]).
-
-    Files are encoded in worker threads because zlib and NumPy release the GIL (about twice as fast).
-    This is safe inside Blender: the calling thread blocks until the pool has shut down, so no thread
-    runs concurrently with Blender or outlives the operator, and the workers only see NumPy arrays and
-    file paths, never bpy.
-    """
+    `producers` maps keys to callables that return bytes. They run in worker threads (zlib and NumPy
+    release the GIL); the caller waits for the pool, and the workers never touch bpy."""
     written, failed = [], []
     directory = os.path.dirname(the_plan['files'][0][2]) if the_plan['files'] else None
     if directory:

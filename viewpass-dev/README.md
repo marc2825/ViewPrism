@@ -9,7 +9,7 @@ implementation. CI runs it for every pull request.
 |---|---|
 | `docs/SPEC.md` | product specification v0.1 (MVP scope, conventions, output contract) |
 | `docs/TEST_CONTRACT.md` | contract between the harness and `capture()`, required test areas |
-| `docs/MANUAL_QA.md` | manual QA list U01–U14 (results: `../docs/MANUAL_QA_RESULTS.md`) |
+| `docs/MANUAL_QA.md` | manual QA list U01–U14 (status: [QA report](../docs/QA_REPORT.md#manual-qa)) |
 | `harness/` | `run.py` (gate), `blender_check.py`, `gpu_cases.py` (analytic GPU cases), `test_runner.py` |
 
 The harness imports `viewpass`. The repository root keeps a tiny `viewpass/` alias that forwards to

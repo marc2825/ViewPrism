@@ -1,13 +1,10 @@
 # SPDX-FileCopyrightText: 2026 marc2825
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Generate the ViewPrism logo set (SVG is the source) and render PNGs with a headless browser.
+"""Generate the logo set from SVG sources and render the PNGs with a headless Edge or Chrome.
 
     python tools/make_logo.py [--browser "<path to msedge.exe or chrome.exe>"]
 
-Concept: the current view (viewfinder frame + white beam) passes through a prism and splits into
-the four passes: depth (white -> grey, near = white), normal (blue-violet, normal-map colours),
-object ID (coloured segments) and mask (mint).
-"""
+The concept and palette are described in branding/README.md."""
 import argparse
 import os
 import pathlib

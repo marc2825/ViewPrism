@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Internal
+- Reorganized the documentation into a developer guide, one QA report and a roadmap under `docs/`,
+  and shortened docstrings and comments. The add-on behaves the same.
+
 ## 0.3.2 — 2026-12-16 (pre-release)
 
 - Added [the teaser scene for Blender 4.5 LTS](https://github.com/marc2825/ViewPrism/blob/v0.3.2/tests/viewprism.blend).

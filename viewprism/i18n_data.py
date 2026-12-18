@@ -1,15 +1,10 @@
 # SPDX-FileCopyrightText: 2026 marc2825
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Translations (pure data, no bpy). English is the source language and the default.
+"""Translations (pure data). English is the source and the default.
 
-NAMES: labels, buttons and messages, registered in the add-on's own context CONTEXT, so they never
-change Blender's own UI strings that use the same English words ("Name", "Folder", ...).
-TIPS: tooltips (property, enum item and operator descriptions). Blender looks these up in the
-default context, so they are registered under both contexts.
-Placeholders ({}) must appear in the same number and order in the translation
-(tests/pure/test_i18n.py checks this and that every UI string has a translation).
-Japanese follows the terms of Blender's own Japanese UI (深度, ノーマル, エクスポート, ...).
-"""
+NAMES are registered in the add-on's own CONTEXT, so Blender's labels with the same English words
+keep their translation; TIPS (tooltips) in both contexts. tests/pure/test_i18n.py checks the
+placeholders and coverage. Terms follow Blender's Japanese interface."""
 CONTEXT = 'ViewPrism'
 LOCALES = ('ja_JP', 'ja')
 
@@ -257,9 +252,8 @@ TIPS_JA = {
 }
 
 
-# Messages built by the capture and file layers (errors, warnings). They are created in English, because
-# warnings are also stored in the metadata, and translated only when shown (panel, reports).
-# Each entry: regular expression matching the whole English message -> Japanese template ({group}).
+# Capture and file messages stay English (warnings go into the metadata) and are translated when shown.
+# Each entry: regular expression for the whole English message -> Japanese template with {group}s.
 MESSAGES_JA = [
     # 3D view
     (r'Run ViewPrism from a 3D Viewport', 'ViewPrism は 3D ビューポートから実行してください'),

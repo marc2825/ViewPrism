@@ -1,47 +1,11 @@
 # Test matrix
 
-All suites gate on real results: a suite passes only with exit code 0 **and** a result JSON with
-`status == "pass"`. Blender suite timeouts, missing results and skipped cases count as failures. Platform skips in the pure suite are reported separately. Expected values come from
-analytic geometry or from Blender's own functions, never from ViewPrism output.
+Which test covers which requirement of the specification (`viewpass-dev/docs/TEST_CONTRACT.md`).
+Expected values come from analytic geometry or from Blender's own functions, never from ViewPrism
+output. How to run the suites is in the [developer guide](DEVELOPMENT.md#tests); the results are in
+the [QA report](QA_REPORT.md).
 
-Run everything (stores sanitised evidence in `docs/evidence/<date>/`):
-
-```
-python tools/run_all_checks.py --blender "<path>/blender.exe" [--backends vulkan,opengl] [--bench]
-```
-
-## Environments
-
-Full report with untested configurations and reproduction commands: [`QA_REPORT.md`](QA_REPORT.md).
-
-| Environment | Pure | Harness bg | Harness GPU | GUI suite | Build | Package | Stress / bench |
-|---|---|---|---|---|---|---|---|
-| 0.3.2, Ubuntu 24.04 under WSL, Python 3.12.3 | 117 PASS | — | — | — | — | — | — |
-| 0.3.2, Windows 11, RTX 3060 Ti, **4.5.17 LTS OpenGL** | 113 PASS, 4 skipped | PASS | PASS | 28/28 PASS | PASS | PASS | — |
-| 0.3.2, same system, **5.3.1 Vulkan** | 113 PASS, 4 skipped | PASS | PASS | 28/28 PASS | PASS | PASS | [measurements](PERFORMANCE.md) |
-| 0.3.2, same system, **5.3.1 OpenGL** | (same) | PASS | PASS | 28/28 PASS | — | — | — |
-| v0.3.1: Windows 11, Blender 5.3.1, RTX 3060 Ti, **Vulkan** | 106 PASS | PASS | PASS | 27/27 PASS | PASS | PASS | stress PASS |
-| v0.3.1: the same, **OpenGL 4.6** | (same) | PASS | PASS | 27/27 PASS | — | — | stress PASS |
-| Windows 11, Blender 5.3.0, RTX 3060 Ti, **Vulkan** | 100 PASS | PASS | PASS | 26/26 PASS | PASS | PASS | done |
-| Windows 11, Blender 5.3.0, RTX 3060 Ti, **OpenGL 4.6** | (same) | PASS | PASS | 26/26 PASS | — | — | stress done |
-| CI: Ubuntu, Blender **4.5.17 LTS**, 5.0.1, 5.1.2, 5.2.5, 5.3.0; Mesa llvmpipe **OpenGL 4.5** (software) | 117 PASS | PASS | PASS | 28/28 PASS | PASS | PASS | — |
-| CI: Windows Server, Blender **4.5.17 LTS** and 5.3.0, no GPU | 116 PASS, 1 skipped | PASS | NOT RUN (no GPU) | NOT RUN (no GPU) | PASS | — | — |
-| CI: pure tests on Windows + Ubuntu, Python 3.11 / 3.13 (NumPy from PyPI, hashed) | PASS | | | | | | |
-| CI: secrets (gitleaks all refs + canary) and privacy scan (tree + history) | PASS | | | | | | |
-| macOS / Metal; AMD / Intel GPUs; Linux hardware drivers | **NOT TESTED** (issue #9) | | | | | | |
-
-The CI rows cover v0.3.2 on [PR #24](https://github.com/marc2825/ViewPrism/actions/runs/49608879806) and [main](https://github.com/marc2825/ViewPrism/actions/runs/49609409003).
-The two rows for Blender 5.3.0 on Windows with a GPU are v0.3.0.
-
-Local evidence for 0.3.2 covers [4.5.17](evidence/2026-12-16-v0.3.2-45/SUMMARY.md) and
-[5.3.1](evidence/2026-12-16-v0.3.2-53/SUMMARY.md).
-
-Earlier local Windows runs of [v0.3.1](evidence/2026-12-16-v0.3.1/SUMMARY.md), [v0.3.0](evidence/2026-11-27-v0.3.0/SUMMARY.md)
-and [v0.2.0](evidence/2026-11-27/SUMMARY.md); CI runs of the
-PR that closed issue #5 in [`docs/evidence/ci-2026-11-26/`](evidence/ci-2026-11-26/). Every CI run uploads its
-evidence as an artifact (`.github/workflows/ci.yml`).
-
-## Independent harness (`viewpass-dev/harness`, unchanged since import)
+## Independent harness (`viewpass-dev/harness`, unchanged)
 
 | Check | Where |
 |---|---|
@@ -49,7 +13,7 @@ evidence as an artifact (`.github/workflows/ci.yml`).
 | analytic depth/normal/ID at known points; perspective + orthographic; nearest-wins; hidden object; background corner; ID map completeness; alignment depth/mask/ID; non-uniform scale normal; repeat determinism; first result not mutated; scene/datablock state unchanged | `gpu_cases.py` |
 | result gate (exit code + JSON status) | `test_runner.py` (self-test PASS) |
 
-## TEST_CONTRACT additional requirements → tests
+## Requirements → tests
 
 | Requirement | Test(s) |
 |---|---|
@@ -73,7 +37,7 @@ evidence as an artifact (`.github/workflows/ci.yml`).
 | resources: scene geometry | `test_resources.Guard.test_geometry_guard`, GUI `t_resource_guard` (a scene that does not fit into memory is refused) |
 | large scenes: same image with less work | `t_large_scene_savings` (shared meshes uploaded once, own modifiers respected, objects outside the image not drawn but listed), `test_projection.OutsideView.*` (no box with a visible point is ever dropped) |
 | resources: chunked encoders | `test_resources.ChunkedEncoders.*` (bit-identical to the unchunked reference, streamed PNG, odd EXR block heights) |
-| resources: 4K / 8K / 40 000 instances / GPU failure recovery | `tools/stress.py` → `docs/evidence/2026-11-26-stress/` |
+| resources: 4K / 8K / 40 000 instances / GPU failure recovery | `tools/stress.py` (results in [PERFORMANCE.md](PERFORMANCE.md)) |
 | preview responsiveness | `t_preview_debounce` (no capture while navigating or editing; one refresh after stillness; Auto Refresh stops when a preview is too slow), `t_preview_stays_current` (add-on setting changes keep the preview current; scene changes mark it outdated) |
 | UI: every panel, popover and menu drawn | `t_panel_states` (10 states incl. Japanese, collisions, no pass/no file type, preview outdated; errors in `draw()` fail the test; Export disabled with a reason when it would fail) |
 | UI: files listed before exporting | `t_planned_files` (prediction == files written; next number; invalid name; unsaved .blend) |

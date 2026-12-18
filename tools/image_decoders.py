@@ -1,12 +1,9 @@
 # SPDX-FileCopyrightText: 2026 marc2825
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""PNG and OpenEXR decoders for verification (tests and tools; not part of the extension package).
+"""PNG and OpenEXR decoders for verification; not part of the extension.
 
-They read back what ViewPrism wrote, and files written by Blender (Cycles multi-part EXR), without any
-image library. PNG: 8/16-bit gray, gray+alpha, RGB, RGBA, non-interlaced. EXR: single- and multi-part
-scanline files with NONE, ZIPS or ZIP compression and UINT, HALF or FLOAT channels. Arrays are
-top-left row order. Every malformed input raises DecodeError.
-"""
+PNG: 8/16-bit gray, gray+alpha, RGB, RGBA. EXR: single- and multi-part scanline files, NONE, ZIPS or
+ZIP, UINT, HALF or FLOAT. Arrays are top-left row order; malformed input raises DecodeError."""
 import functools
 import struct
 import zlib
@@ -228,11 +225,7 @@ def _read_chunk(data, off, lay, out, part_number, expected_y):
 
 @_malformed_input
 def decode_exr(data):
-    """Decode EXR bytes -> (dict name -> (H,W) array, info dict).
-
-    Supports single-part and multi-part scanline files (NONE/ZIPS/ZIP). In multi-part files
-    channel names are returned as '<part name>.<channel>'.
-    """
+    """EXR bytes -> ({name: (H,W) array}, info). Multi-part channels are named '<part>.<channel>'."""
     if len(data) < 8:
         raise DecodeError('truncated file')
     magic, version = struct.unpack('<ii', data[:8])

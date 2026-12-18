@@ -3,11 +3,7 @@
 """Check or update ci/blender.lock against download.blender.org.
 
     python tools/update_blender_lock.py            # report newer patch releases (exit 1 if any)
-    python tools/update_blender_lock.py --write    # pin the newest patch of each series + its SHA-256
-
-For every <series> <platform> in the lock file the newest published patch version is looked up and
-its SHA-256 is read from the official blender-<version>.sha256 list. Development/CI tooling only.
-"""
+    python tools/update_blender_lock.py --write    # pin the newest patch of each series and its SHA-256"""
 import argparse
 import re
 import sys

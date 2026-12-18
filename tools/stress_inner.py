@@ -2,10 +2,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Resource stress run inside a sandboxed GUI Blender (started by tools/stress.py).
 
-Measures capture/export time and process peak memory at 1080p / 4K / 8K, repeated large captures
-with and without redraws, a high-instance scene, preview responsiveness and recovery after an
-injected GPU failure. Procedural scenes only; nothing is saved.
-"""
+1080p to 8K captures and exports, repeated 4K captures, many instances, preview timing and recovery
+after an injected GPU failure. Procedural scenes only; nothing is saved."""
 import argparse
 import ctypes
 import json
