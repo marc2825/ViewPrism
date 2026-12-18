@@ -1,11 +1,8 @@
 # SPDX-FileCopyrightText: 2026 marc2825
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""ViewPrism GUI/GPU test suite. Runs only in a fresh GUI Blender started by tests/run_blender_tests.py.
+"""GUI/GPU suite, run in a fresh GUI Blender by tests/run_blender_tests.py.
 
-Expected values come from analytic geometry or from Blender's own functions
-(RegionView3D.perspective_matrix, bpy_extras.object_utils.world_to_camera_view,
-bpy.data.images.load), never from ViewPrism output.
-"""
+Expected values come from analytic geometry or Blender's own functions, never from ViewPrism."""
 import argparse
 import ctypes
 import json

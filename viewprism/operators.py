@@ -96,11 +96,8 @@ def invalidate_plan():
 def planned_files(settings):
     """Predict what Export would write now, without writing or reserving anything.
 
-    Returns dict(files=[(key, name, exists)], directory, stem, error, unsaved). `exists` marks a file
-    that is already in the folder (only possible with Name Only). The folder is listed once and the
-    result cached (longer when listing is slow), so the panel stays fast on slow or network drives.
-    With an unsaved .blend and a '//' folder, Export opens Export As, which writes the name as is.
-    """
+    Returns dict(files=[(key, name, exists)], directory, stem, error, unsaved). The folder listing is
+    cached, so the panel stays fast on slow drives."""
     out = dict(files=[], directory=None, stem=None, error=None, unsaved=False)
     try:
         items = export.output_items(output_formats(settings))

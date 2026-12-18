@@ -1,9 +1,6 @@
 # SPDX-FileCopyrightText: 2026 marc2825
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Pure conversions from raw pass arrays to display/encoded arrays (NumPy only, no bpy).
-
-Raw arrays (the capture result) are never modified; every function returns new arrays.
-"""
+"""Display encodings of the raw passes (NumPy only). Inputs are never modified."""
 import math
 
 import numpy as np
@@ -24,12 +21,9 @@ class IdOverflowError(EncodeError):
 # --------------------------------------------------------------------------- depth
 
 def depth_range(depth, mask, mode='AUTO', near=None, far=None):
-    """Resolve the display range.
+    """The display range: dict(mode, lo, hi, flat, empty).
 
-    Returns dict(lo, hi, flat, empty, mode). AUTO uses the finite foreground min/max.
-    FIXED uses (near, far) as given; near > far is allowed (linear mapping still
-    defined, which flips the ramp) but near == far or non-finite values are errors.
-    """
+    AUTO uses the visible min/max. FIXED uses (near, far); near > far flips the ramp, near == far fails."""
     mask = np.asarray(mask, dtype=bool)
     depth = np.asarray(depth)
     if depth.shape != mask.shape:
@@ -69,17 +63,11 @@ def background_value(background, near_white):
 
 def normalize_depth(depth, mask, mode='AUTO', near=None, far=None, near_white=True, background='FAR',
                     dtype=np.float32, _range=None):
-    """Map raw depth to a [0, 1] display image (float32 by default; float64 for file encoding).
+    """Map depth linearly to [0, 1] for display. Returns (image, info on the range used).
 
-    * Linear in depth between the resolved range; values outside a FIXED range clamp.
-    * ``near_white``: nearest = 1.0 (white) and farthest = 0.0; otherwise reversed.
-    * ``background``: 'FAR' (the far colour, i.e. as if infinitely far), 'NEAR', or a
-      float in [0, 1].
-    * A constant-depth foreground (AUTO range with min == max) is drawn with the near
-      colour so it always contrasts with the default background.
-    * Foreground pixels with non-finite depth are treated as background and counted.
-    Returns (image, info) where info records the range actually used.
-    """
+    near_white puts the nearest surface at 1; values outside a FIXED range clamp. background is 'FAR',
+    'NEAR' or a value in [0, 1]. A flat foreground gets the near colour, and foreground pixels without a
+    finite depth count as background."""
     depth = np.asarray(depth, dtype=np.float64)
     mask = np.asarray(mask, dtype=bool)
     if depth.shape != mask.shape:
@@ -128,11 +116,9 @@ def quantize(img01, bits):
 
 
 def quantize_normal(normal, mask, bits, background=(0.0, 0.0, 0.0), *, flip_x=False, flip_y=False):
-    """Exact, fast equivalent of quantize(normal_to_rgb(...), bits).
+    """Chunked, exact equivalent of quantize(normal_to_rgb(...), bits).
 
-    round((n * 0.5 + 0.5) * M) == floor(n * M/2 + (M + 1)/2) and, for float32 n, the product
-    and sum are exact in float64, so ties round exactly as in the reference formula.
-    """
+    round((n * 0.5 + 0.5) * M) == floor(n * M/2 + (M + 1)/2), exact in float64 for float32 n."""
     if bits not in (8, 16):
         raise EncodeError('bit depth must be 8 or 16')
     maxv = (1 << bits) - 1
@@ -161,10 +147,7 @@ def quantize_normal(normal, mask, bits, background=(0.0, 0.0, 0.0), *, flip_x=Fa
 def quantize_depth(depth, mask, bits, mode='AUTO', near=None, far=None, near_white=True, background='FAR',
                    *, _range=None):
     """Chunked, bit-identical equivalent of quantize(normalize_depth(..., dtype=float64), bits).
-
-    The display range is resolved once for the whole image; each chunk then uses exactly the same
-    formula. Returns (uint array, info). Only a few MB of float64 temporaries are alive at a time.
-    """
+    Returns (image, info); the range is resolved once for the whole image."""
     if bits not in (8, 16):
         raise EncodeError('bit depth must be 8 or 16')
     depth = np.asarray(depth)

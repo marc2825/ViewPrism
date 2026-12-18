@@ -1,21 +1,13 @@
 # SPDX-FileCopyrightText: 2026 marc2825
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Run every ViewPrism check and store sanitised evidence in docs/evidence/<date>/.
+"""Run every ViewPrism check and keep sanitised evidence (default: docs/evidence/<date>/).
 
     python tools/run_all_checks.py --blender <blender.exe> [--backends vulkan,opengl] [--bench]
 
-Each requested step must run. Pure test results list platform skips separately.
-  1. pure unit tests (Blender's bundled Python, no bpy)
-  2. independent harness self-test (system Python)
-  3. independent harness, background + GPU, once per GPU backend
-  4. ViewPrism GUI/GPU suite, once per GPU backend
-  5. extension validate/build/audit
-  6. package install/enable/export/disable/uninstall in an isolated user directory
-  7. (optional) benchmark + Cycles/EEVEE comparison
-  8. privacy scan of the sanitised evidence (always)
-Local user paths are replaced by placeholders before anything is written to docs/.
-On machines without a usable GPU/display use `--harness-mode background --steps pure,selftest,harness,build`.
-"""
+Steps (--steps): pure, selftest, harness, gui, build, package and optionally bench. The harness and
+the GUI suite run once per backend. Local user paths are replaced and the evidence is scanned for
+private data before a run can pass. Without a GPU or display:
+--harness-mode background --steps pure,selftest,harness,build."""
 import argparse
 import datetime
 import glob

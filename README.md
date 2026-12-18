@@ -28,13 +28,12 @@ changes.
 Open the file in camera view (Numpad 0 if needed). In the ViewPrism sidebar, enable all four passes,
 keep **Camera Frame** on and set **Size** to **View** at **100%**. Export to get the same 640 × 360
 images as above. The top row shows depth (near is white) and camera-space normals.
-The bottom row shows object ID and mask. The colours show the IDs in the preview. The file stores integers.
+The bottom row shows object ID (preview colours; the file stores integers) and mask.
 Switch the ID setting from **Object** to **Instance** to give each of the five beads its own ID.
 
-> **Pre-release** · Requires Blender 4.5 or newer. Local checks of ViewPrism 0.3.2 cover
-> Windows 11 and NVIDIA with Blender 4.5.17 (OpenGL) and 5.3.1 (Vulkan and OpenGL).
-> See the [QA report](docs/QA_REPORT.md) for previous CI runs and
-> [#9](https://github.com/marc2825/ViewPrism/issues/9) for outstanding hands-on and hardware checks.
+> **Pre-release** · Blender 4.5 or newer. Tested on Windows 11 with NVIDIA (Blender 4.5 and 5.3) and
+> on Linux with software OpenGL (4.5 to 5.3). macOS, AMD and Intel GPUs are untested: see the
+> [QA report](docs/QA_REPORT.md) and [#9](https://github.com/marc2825/ViewPrism/issues/9).
 
 ## Why
 
@@ -54,8 +53,7 @@ current view on the GPU and writes the data passes directly.
 ## Install
 
 1. Download `viewprism-<version>.zip` from [Releases](https://github.com/marc2825/ViewPrism/releases)
-   (pre-releases are marked as such; a `.sha256` file is attached). Alternatively build it from source:
-   `python tools/build_extension.py --blender "<path>/blender.exe"` → `dist/viewprism-<version>.zip`
+   (its SHA-256 is attached).
 2. Blender › Edit › Preferences › Get Extensions › ⌄ › **Install from Disk…** › choose the ZIP.
 3. 3D Viewport › Sidebar (N) › **ViewPrism** tab.
 
@@ -139,26 +137,14 @@ cover shading effects). Many AI-oriented add-ons render via the camera and compo
 change or wipe compositor setups. See [docs/COMPETITORS.md](docs/COMPETITORS.md) for a sourced
 comparison, including where ViewPrism is *not* better.
 
-## Development
+## Links
 
-```
-# pure tests (no Blender UI; uses Blender's bundled Python with NumPy)
-"<blender dir>/5.3/python/bin/python.exe" -m unittest discover -s tests/pure
-# everything: independent harness, GUI/GPU suite per backend, build, package lifecycle (+ --bench)
-python tools/run_all_checks.py --blender "<path>/blender.exe"
-```
-
-CI (GitHub Actions) runs lint, the pure tests on Windows/Linux, secret and privacy scans of the whole
-history, the full Blender checks on Linux for Blender 4.5 LTS, 5.0, 5.1, 5.2 and 5.3 (Xvfb + Mesa
-software OpenGL), and background checks on Windows for 4.5 LTS and 5.3. A `vX.Y.Z` tag publishes the
-validated ZIP and its SHA-256 as a GitHub release (pre-release below 1.0).
-
-- `viewprism/` — the add-on (pure modules `projection`, `encode`, `png`, `exr`, `export`, `writer` do not
-  import `bpy`). The UI and the tests use the same entry point: `viewprism.capture.capture(context, request)`.
-- `viewpass-dev/` — the independent verification harness and specification (kept unchanged).
-- Design: [docs/decisions/0001-renderer.md](docs/decisions/0001-renderer.md) · Status:
-  [docs/STATUS.md](docs/STATUS.md) · Tests: [docs/TEST_MATRIX.md](docs/TEST_MATRIX.md) ·
-  [CONTRIBUTING.md](CONTRIBUTING.md)
+- [Changelog](CHANGELOG.md) · [Roadmap](docs/ROADMAP.md) · [QA report](docs/QA_REPORT.md) ·
+  [Performance](docs/PERFORMANCE.md)
+- [Developer guide](docs/DEVELOPMENT.md) and [contributing](CONTRIBUTING.md): tests, building, design
+  ([ADR 0001](docs/decisions/0001-renderer.md))
+- Report bugs and ideas in [Issues](https://github.com/marc2825/ViewPrism/issues). Report security
+  problems privately, as [SECURITY.md](SECURITY.md) describes.
 
 ## License
 

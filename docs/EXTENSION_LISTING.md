@@ -1,17 +1,25 @@
 # Blender Extensions listing — ViewPrism 0.3.2
 
-Content to paste into the extensions.blender.org form. The submission procedure and the owner's
-final checks are in [`EXTENSION_SUBMISSION.ja.md`](EXTENSION_SUBMISSION.ja.md).
+What goes into the extensions.blender.org form, and answers for the review. The submission steps
+and the owner's checks are in [EXTENSION_SUBMISSION.ja.md](EXTENSION_SUBMISSION.ja.md). Check the
+text against the [moderation guidelines](https://developer.blender.org/docs/features/extensions/moderation/guidelines/)
+before submitting.
 
-**Listing draft for ViewPrism 0.3.2.** Before submission, verify the
-published ZIP, the sample link, the hands-on checks and the
-[Blender moderation guidelines](https://developer.blender.org/docs/features/extensions/moderation/guidelines/).
-ViewPrism is free and has no paid features or in-app donation prompts.
+## Package
+
+Use [viewprism-0.3.2.zip](https://github.com/marc2825/ViewPrism/releases/download/v0.3.2/viewprism-0.3.2.zip)
+from the [release](https://github.com/marc2825/ViewPrism/releases/tag/v0.3.2) and compare it with its
+`.sha256`. `tools/build_extension.py` and the release workflow have checked that it:
+
+- validates with `blender --command extension validate`, and its version matches the tag;
+- holds only the add-on sources and `LICENSE` (GPL-3.0-or-later), byte for byte as in the repository,
+  with no images, wheels, binaries or private data;
+- installs, exports, disables, re-enables and uninstalls in a clean user directory
+  ([QA report](QA_REPORT.md)).
 
 ## Fields read from the ZIP's manifest
 
-These come from `blender_manifest.toml` inside the ZIP and cannot be edited on the website without
-uploading a new version.
+They come from `blender_manifest.toml` and change only with a new upload.
 
 | Field | Value |
 |---|---|
@@ -75,7 +83,7 @@ Source code, documentation and issue tracker: https://github.com/marc2825/ViewPr
 Upload each file once: the platform rejects a file that was already uploaded anywhere on it.
 
 The 0.3.2 screenshots and featured image use the [README scene](../tests/viewprism.blend).
-Reproduction steps are in [Contributing](../CONTRIBUTING.md#sample-scene-and-screenshots).
+[How to regenerate them](DEVELOPMENT.md#sample-scene-and-images).
 
 | Slot | File | Size | Notes |
 |---|---|---|---|

@@ -1,10 +1,6 @@
 # SPDX-FileCopyrightText: 2026 marc2825
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Capture result -> files on disk (pure: NumPy + stdlib; no bpy).
-
-Separates numeric arrays (the capture) from file encoding, so the same code path is
-unit-tested with synthetic arrays and used by the Blender operators.
-"""
+"""Capture result to files (NumPy and stdlib, no bpy), shared by the operators and the tests."""
 import datetime
 
 import numpy as np
@@ -126,10 +122,8 @@ def _anonymous_source(source):
 
 
 def metadata(result, options, encodings, files):
-    """Metadata dict. 'full' keeps object names (ID map, warnings) and the camera name, which is the
-    point of an ID map but reveals scene content. 'anonymized' replaces names with neutral labels and
-    drops name lists from warnings; ids, pixels and geometry are unchanged. Free text is always stripped
-    of absolute file system paths."""
+    """The metadata dict. 'full' keeps object and camera names; 'anonymized' replaces them and
+    drops warnings that name objects. Absolute paths are always removed from free text."""
     info = result.get('info', {})
     privacy = options.get('privacy', 'full')
     if privacy not in PRIVACY_MODES:
@@ -171,10 +165,8 @@ def metadata(result, options, encodings, files):
 
 
 def export_capture(result, options, directory, *, exists=None):
-    """Encode and write the selected outputs. Returns dict(stem, written, failed, files).
-
-    `failed` holds export.Failure objects: `.code`/`.message` are shareable, `.detail` is local only.
-    """
+    """Encode and write the selected outputs: dict(stem, written, failed, files). `failed` holds
+    export.Failure objects; their `.detail` is for the local report only."""
     items = export.output_items(options['outputs'])
     if options.get('privacy', 'full') not in PRIVACY_MODES:          # reject before anything is written
         raise export.ExportError(f"unknown metadata privacy mode {options.get('privacy')!r}")

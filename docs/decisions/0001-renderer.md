@@ -1,15 +1,13 @@
 # ADR 0001 — Capture renderer: one custom GPU geometry pass (method A)
 
-- Status: accepted (2026-11-26)
-- Local GPU checks include 4.5.17 LTS on Windows (OpenGL) and 5.3.1 (Vulkan and OpenGL) on an RTX 3060 Ti.
-- [QA report](../QA_REPORT.md) covers platform gaps and previous Linux CI runs on 4.5 LTS and 5.0–5.3.
+Status: accepted (2026-11-26). Tested platforms are in the [QA report](../QA_REPORT.md).
 
 ## Context
 
 ViewPrism must export Depth / Normal / Object ID / Mask from the 3D viewport the user is working in,
 without a camera, without touching scene, render or compositor settings, with all passes
 geometrically consistent, using only Blender's current `gpu` module (no `bgl`, no raw OpenGL,
-no private API). The legacy Depth Renderer code (removed in this branch, still in history) was not
+no private API). The legacy Depth Renderer code (removed, still in the git history) was not
 salvageable:
 
 | Legacy problem (verified by reading `utils.py` / `operators.py` at e86658a) | Effect |
@@ -22,7 +20,7 @@ salvageable:
 | Image datablock created and pixels set in a Python loop | modifies the .blend, very slow |
 | Original object `to_mesh()` | modifiers/instances ignored |
 
-## Options evaluated (Phase 0 PoC, scripts in the session scratchpad; results below)
+## Options evaluated (proof of concept, Blender 5.3.0, RTX 3060 Ti)
 
 | | A. Custom GPU geometry pass | B. `draw_view3d` + depth readback | C. Render passes (EEVEE/Cycles) |
 |---|---|---|---|
@@ -34,7 +32,7 @@ salvageable:
 | Speed (1080p) | 50–180 ms capture | n/a | 0.2–0.4 s (1 spp) |
 | Verdict | **chosen** | rejected: no IDs/normals, viewport-dependent depth, region-sized | comparison/validation only |
 
-PoC measurements (Blender 5.3.0, RTX 3060 Ti):
+Findings of the proof of concept:
 
 1. **MRT works on both backends**: two `RGBA32F` colour targets + `DEPTH_COMPONENT32F` bound with
    `GPUFrameBuffer(depth_slot=…, color_slots=(…, …))`, shader from `GPUShaderCreateInfo` with two
@@ -119,7 +117,7 @@ The default is one full frame. Tiled rendering repeats the same pass per tile.
 - GPU state (depth test/mask, blend, viewport, framebuffer) is restored on success and on failure
   (fault-injection test).
 
-### Resource changes in 0.3.2
+### Changes in 0.3.2
 
 - A uniform buffer holds the projection matrix once per frame or tile. The three model-view rows and
   depth/ID parameters now take 64 bytes of per-object push constants. This removed the 144-byte

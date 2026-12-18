@@ -1,11 +1,8 @@
 # SPDX-FileCopyrightText: 2026 marc2825
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Minimal lossless PNG encoder (stdlib zlib + NumPy, no bpy).
+"""Minimal lossless PNG encoder (NumPy and zlib, no bpy): 8/16-bit gray, gray+alpha, RGB, RGBA.
 
-Writing PNG bytes directly keeps exports free of Blender colour management and
-avoids creating image datablocks. Supports 8/16-bit gray, gray+alpha, RGB, RGBA,
-non-interlaced. Arrays are top-left row order.
-"""
+Writing the bytes directly avoids colour management and image datablocks."""
 import struct
 import zlib
 
@@ -42,11 +39,7 @@ CHUNK_BYTES = 1 << 22          # ~4 MB of raw scanlines per step keeps encoder m
 
 
 def encode(arr, compress_level=5):
-    """Encode an image array to PNG bytes. Per-row filter chosen among None/Sub/Up.
-
-    Rows are filtered and compressed in chunks (streaming zlib), so the temporary memory does not
-    grow with the image size beyond a few MB plus the compressed output.
-    """
+    """PNG bytes for an image array, filtered and compressed in chunks to bound the memory."""
     a = _as_image(arr)
     h, w, c = a.shape
     bits = 8 if a.dtype == np.uint8 else 16

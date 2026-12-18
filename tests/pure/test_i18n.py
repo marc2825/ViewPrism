@@ -1,10 +1,8 @@
 # SPDX-FileCopyrightText: 2026 marc2825
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Every user-visible string of the add-on has a Japanese translation with the same placeholders.
+"""Every user-visible string has a Japanese translation with the same placeholders.
 
-Strings are collected from the source with `ast`: iface()/rpt() arguments, property names and
-descriptions, enum item names and descriptions, bl_label/bl_description, popover titles and the
-label table FILE_NOTES."""
+The strings are collected from the source with `ast`."""
 import ast
 import os
 import re

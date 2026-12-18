@@ -1,11 +1,8 @@
 # SPDX-FileCopyrightText: 2026 marc2825
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Minimal OpenEXR scanline encoder (stdlib zlib + NumPy, no bpy).
+"""Minimal OpenEXR scanline encoder (NumPy and zlib, no bpy).
 
-Writes single-part scanline files with FLOAT / UINT channels and NONE, ZIPS or ZIP
-compression (the lossless codecs every OpenEXR reader supports). Arrays are top-left
-row order, which matches EXR's INCREASING_Y line order with y = row.
-"""
+FLOAT and UINT channels, NONE, ZIPS or ZIP compression; rows top-left first (INCREASING_Y)."""
 import struct
 import zlib
 

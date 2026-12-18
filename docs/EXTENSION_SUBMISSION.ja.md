@@ -1,15 +1,13 @@
 # Blender Extensions 申請手順（オーナー用）
 
-**ViewPrism 0.3.2** の申請準備用です。Blender Extensions には未申請です。[GitHub で公開したプレリリース](https://github.com/marc2825/ViewPrism/releases/tag/v0.3.2) の ZIP で §2 の実操作を確認します。
-
-掲載文・画像・審査への回答案は [EXTENSION_LISTING.md](EXTENSION_LISTING.md) にあります。提出時に [Blender の審査ガイドライン](https://developer.blender.org/docs/features/extensions/moderation/guidelines/) と照合してください。
+**ViewPrism 0.3.2** を申請するための手順です（未申請）。掲載文・画像・審査への回答案は [EXTENSION_LISTING.md](EXTENSION_LISTING.md) にあります。
 
 ## 1. 使用する ZIP
 
 - [viewprism-0.3.2.zip](https://github.com/marc2825/ViewPrism/releases/download/v0.3.2/viewprism-0.3.2.zip) をダウンロードします。
 - Windows では `certutil -hashfile viewprism-0.3.2.zip SHA256` を実行し、[同じリリースのチェックサム](https://github.com/marc2825/ViewPrism/releases/download/v0.3.2/viewprism-0.3.2.zip.sha256) と照合します。
 - 公開時に確認した SHA-256 は `267bfb52d4385b507d8bde41ce1247634d98bee9d64f103e2b979532de8c6dab` です。ZIP 内の全 20 ファイルがタグの内容と一致し、Blender 5.3.1 でサンプルの書き出しとアンインストールを確認しました。
-- ZIP の中身は拡張機能本体とライセンスです。[サンプル](../tests/viewprism.blend) と掲載用画像はリポジトリで別途配布します。README と掲載文のリンクからダウンロードできることを確認します。
+- [サンプル](../tests/viewprism.blend) と掲載用画像は ZIP に含めず、リポジトリで配布します。README と掲載文のリンクから開けることを確認します。
 
 ## 2. 申請前にオーナーが確認すること（約 20 分）
 
@@ -40,7 +38,7 @@
    - 例: 画像ビューア、Krita/GIMP、Nuke、ComfyUI。
 9. **シーンを変えないこと**: Edit › Undo History に ViewPrism の項目がないこと。
    - カメラ・マテリアル・選択・フレームも変わっていないこと。
-10. **既定値の保存**（0.3.1 で修正）: パネルメニューで現在の設定を既定値として保存し、次を確かめる。
+10. **既定値の保存**: パネルメニューで現在の設定を既定値として保存し、次を確かめる。
    - Blender を再起動しても、その設定で始まること。
    - 別の .blend を開いても、File › New をしても、その設定になること（「UI をロード」をオフにして開いた場合は、直前の設定がそのまま残ります）。
 11. **パネルの分かりやすさ**: 分かりにくい表示があればメモする。
@@ -77,19 +75,12 @@
 
 ### 公開後
 
-- 新しいバージョンを出すとき:
-  - `version` を上げて GitHub でタグを打ち、リリースの ZIP を同じ拡張ページの「新しいバージョンをアップロード」から上げる。
-  - 手順は CONTRIBUTING.md の「Releasing」を参照。
+- 新しいバージョンは、GitHub でリリースした ZIP を同じ拡張ページの「新しいバージョンをアップロード」から上げます（リリース手順は [開発者ガイド](DEVELOPMENT.md#versions-and-releasing)）。
 - 不具合報告は GitHub の issue で受け付けます（リポジトリは公開済み）。
 
-## 4. 未検証の環境（掲載文にも明記済み）
+## 4. 未検証の環境
 
-全環境の検証は公開の必須条件にしません（オーナー判断、2026-11-26）。
-
-- 0.3.2 は Windows 11・RTX 3060 Ti で Blender 4.5.17 LTS（OpenGL）と 5.3.1（Vulkan・OpenGL）を検証しました。
-- 0.3.2 の [CI](https://github.com/marc2825/ViewPrism/actions/runs/49609409003) では、Linux の Mesa ソフトウェア OpenGL（4.5 LTS、5.0〜5.3）で各 28 件の GUI テストと ZIP の導入・書き出し・削除に成功しました。Windows（4.5 LTS、5.3）ではバックグラウンド検証を行いました。
-- macOS（Metal）、AMD・Intel GPU、Linux の実機 GPU ドライバーは未検証です。
-- [QA レポート](QA_REPORT.md) と [テスト一覧](TEST_MATRIX.md) に根拠と再現手順があります。追跡先は issue #9 です。
+macOS（Metal）、AMD・Intel GPU、Linux の実機 GPU ドライバーは未検証で、掲載文にもそう書いています。全環境の検証は公開の条件にしません（オーナー判断、2026-11-26）。検証済みの環境は [QA レポート](QA_REPORT.md) に、追跡は issue #9 にあります。
 
 ## 5. 申請前チェックリスト
 

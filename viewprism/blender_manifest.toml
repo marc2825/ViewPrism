@@ -1,6 +1,5 @@
 schema_version = "1.0.0"
 
-# ViewPrism - Viewport Pass Exporter. Free distribution under GPL-3.0-or-later.
 id = "viewprism"
 version = "0.3.2"
 name = "ViewPrism"

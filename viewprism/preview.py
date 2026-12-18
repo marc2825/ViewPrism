@@ -1,14 +1,9 @@
 # SPDX-FileCopyrightText: 2026 marc2825
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Display-only preview in the 3D viewport the capture came from.
+"""Display-only preview in the 3D viewport it was captured from.
 
-One preview capture holds all four passes. They are shown as
-* a strip of small thumbnails in the lower left corner (all passes side by side), and
-* optionally one pass large over the whole viewport (the "eye" button of that pass).
-Both are drawn by a POST_PIXEL handler from GPU textures owned by this module; no image
-datablocks are created. Raw preview arrays are never used for export: exports always capture
-again at export resolution.
-"""
+One capture holds all four passes, drawn as thumbnails in the lower left corner and optionally one
+pass over the viewport, from GPU textures owned here. Exports always capture again."""
 import time
 
 import bpy
@@ -247,14 +242,9 @@ def clear():
 
 
 def settings_changed(context, which='display'):
-    """Called by property updates.
-
-    which='display': display settings changed (pass shown, depth range, colours, thumbnails): re-encode
-    the cached capture; no new capture. A preview with neither overlay nor thumbnails stops.
-    which='repaint': only drawing changes (opacity, which passes are exported, Auto Refresh).
-    which='capture': the preview resolution changed: capture again (at once with Auto Refresh,
-    otherwise on the next Refresh).
-    """
+    """Property update: 'display' re-encodes the cached capture (a preview with nothing to show
+    stops), 'repaint' only redraws, 'capture' captures again (at once with Auto Refresh, otherwise on
+    the next Refresh)."""
     if not state.active:
         return
     settings = props.settings(context)

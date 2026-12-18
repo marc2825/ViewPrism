@@ -1,12 +1,10 @@
 # SPDX-FileCopyrightText: 2026 marc2825
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Run the ViewPrism benchmark / render-pass comparison in fresh sandboxed Blender processes.
+"""Run the benchmark and render-pass comparison in fresh sandboxed Blender processes.
 
     python tools/benchmark.py --blender <blender.exe> [--runs 5] [--gpu-backend vulkan] [--out DIR]
 
-Each run is a new factory-startup GUI process (the first capture of a process is the "cold"
-sample). The first run of each scene also renders EEVEE/Cycles passes for comparison.
-"""
+The first capture of each process is the cold sample; the first run of a scene also renders."""
 import argparse
 import json
 import os

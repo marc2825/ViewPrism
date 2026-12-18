@@ -1,10 +1,7 @@
 # SPDX-FileCopyrightText: 2026 marc2825
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Settings. Session settings live on the WindowManager (runtime only: never saved into
-the user's .blend). Add-on preferences hold persistent defaults copied in at startup.
-
-UI names use the add-on's own translation context (i18n_data.CONTEXT), so the Japanese
-translation never changes Blender's own labels that happen to use the same English word."""
+"""Settings: session values on the WindowManager (never saved in .blend files), defaults in the
+add-on preferences. Names use the add-on's translation context."""
 import bpy
 from bpy.props import (BoolProperty, EnumProperty, FloatProperty, IntProperty,
                        PointerProperty, StringProperty)
@@ -198,10 +195,7 @@ def settings(context=None):
 def init_session_settings(context=None):
     """Copy the saved defaults into session settings that do not have them yet.
 
-    Opening a file with Load UI (Blender's default) and File > New replace the window manager's data,
-    which would leave the factory settings; its address can stay the same, so the state is a property
-    of the data itself. Without Load UI the data, and so the current settings, are kept.
-    """
+    Load UI and File > New replace the window manager's data, so the flag lives in that data."""
     context = context or bpy.context
     wm = context.window_manager
     if wm is None or wm.viewprism.initialized:

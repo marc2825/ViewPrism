@@ -1,15 +1,9 @@
 # SPDX-FileCopyrightText: 2026 marc2825
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Pure projection math (NumPy only, no bpy) shared by the capture core and the UI.
+"""Projection math (NumPy only), shared by the capture and the UI.
 
-Conventions
------------
-* Matrices are 4x4, row-major, column-vector convention (``clip = P @ V @ p``),
-  OpenGL style: the camera looks down -Z in view space and NDC z is in [-1, 1].
-* Image rows are top-left first. Pixel ``(row, col)`` covers NDC
-  ``x in [2*col/W - 1, 2*(col+1)/W - 1]`` and ``y in [1 - 2*(row+1)/H, 1 - 2*row/H]``;
-  samples are taken at pixel centres (+0.5).
-"""
+Matrices are 4x4 row-major with column vectors (clip = P @ V @ p), OpenGL style: the view looks
+down -Z and NDC z is in [-1, 1]. Rows are top-left first; samples are at pixel centres."""
 import math
 
 import numpy as np
@@ -62,11 +56,7 @@ def classify(p, tol=1e-9):
 
 
 def clip_range(p):
-    """Return (kind, near, far) as positive-forward distances along -Z in view space.
-
-    For GENERIC matrices near/far are None. ``far`` may be ``inf`` for an
-    infinite perspective projection.
-    """
+    """(kind, near, far) as distances along -Z; None for GENERIC, far may be inf."""
     kind = classify(p)
     a, b = float(p[2, 2]), float(p[2, 3])
     if kind == PERSPECTIVE:
@@ -89,13 +79,8 @@ def clip_range(p):
 
 
 def depth_mapping(p):
-    """Parameters for the GPU visibility depth: (mode, near, scale).
-
-    Visibility uses a remapped depth buffer instead of the hyperbolic hardware depth
-    so that surfaces millimetres apart stay ordered at the default viewport clip
-    range (0.01 .. 1000). The *output* depth value is always the exact
-    interpolated -Z, independent of this mapping.
-    """
+    """(mode, near, scale) of the visibility depth. A log or linear depth keeps surfaces
+    millimetres apart ordered at the default clip range; the output depth is always the exact -Z."""
     kind, near, far = clip_range(p)
     if kind == PERSPECTIVE:
         if not math.isfinite(far):
@@ -113,13 +98,8 @@ def validate_projection(p):
 
 
 def outside_view(projection, modelviews, lo, hi):
-    """Which boxes cannot touch the image: bool array (N), for N model-view matrices (N,4,4) and the
-    boxes' corners lo, hi (N,3) in model space.
-
-    A box counts as outside only if one side plane of the view volume has all of it on the far side,
-    by more than the rounding error of the GPU's 32-bit arithmetic. So nothing visible is dropped; a
-    box near a corner of the volume may be kept although it is outside.
-    """
+    """Bool (N): boxes (model-space corners lo, hi) entirely outside one side plane of the view.
+    The margin covers 32-bit GPU rounding, so nothing visible is dropped."""
     with np.errstate(invalid='ignore', over='ignore'):      # NaN or infinite boxes are kept
         clip = projection @ modelviews
         size = np.abs(projection) @ np.abs(modelviews)
@@ -136,12 +116,8 @@ def outside_view(projection, modelviews, lo, hi):
 
 
 def crop_to_aspect(p, src_aspect, dst_aspect):
-    """Centred crop of the image described by ``p`` (aspect W/H ``src_aspect``) to ``dst_aspect``.
-
-    Cropping a centred sub-rectangle of the screen is a pure scale of NDC x or y,
-    so this works for perspective, orthographic and shifted projections alike and
-    never shows anything outside the source view.
-    """
+    """Centred crop of the image of `p` from src_aspect to dst_aspect. It scales NDC x or y, so
+    it never shows anything outside the source view."""
     if not (src_aspect > 0 and dst_aspect > 0):
         raise ProjectionError('aspect ratios must be positive')
     s = np.eye(4)
@@ -161,12 +137,8 @@ def tile_projection(p, width, height, x, y, w, h):
 
 
 def shift_ortho_origin_to_near(view, p):
-    """For orthographic views whose near plane lies behind the eye (Blender's viewport
-    uses near = -clip_end/2), move the view origin onto the near plane so that every
-    visible depth is positive. Returns (view', p', shift) with shift = distance moved
-    (0 when no change is needed). Geometry and pixels are unchanged; only the depth
-    origin moves (recorded in metadata).
-    """
+    """Move an orthographic view origin onto its near plane when that lies behind the eye
+    (Blender's viewport uses near = -clip_end/2), so all depths are positive. Returns (view, p, shift)."""
     kind, near, _far = clip_range(p)
     if kind != ORTHOGRAPHIC or near >= 0.0:
         return view, p, 0.0

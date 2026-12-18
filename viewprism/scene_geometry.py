@@ -1,22 +1,8 @@
 # SPDX-FileCopyrightText: 2026 marc2825
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Collect drawable, visible geometry from the evaluated depsgraph (read-only).
+"""Collect the visible, evaluated geometry of one 3D viewport (read-only).
 
-Visibility follows what the given 3D viewport shows (see docs/decisions/0001-renderer.md):
-
-* only depsgraph instances with ``show_self``;
-* the object in the view layer (the instancer for instances) must pass
-  ``Object.visible_get(view_layer, viewport)`` - this covers hide (eye), collection
-  exclusion / hiding, local view and per-viewport local collections;
-* the viewport's object-type visibility filter is respected;
-* objects displayed as Wire / Bounds are not solid in the viewport and are skipped;
-* surface types are converted with the evaluated ``to_mesh()`` (modifiers, geometry
-  nodes, shape keys, edit-mode edits). Curves (hair), point clouds, volumes and grease
-  pencil are reported as unsupported.
-
-Read evaluated meshes directly. Temporary conversions of other surface types are
-owned by the evaluated object and released immediately with ``to_mesh_clear()``.
-"""
+The visibility rules are in docs/decisions/0001-renderer.md, "Scene collection"."""
 from collections import Counter
 
 import numpy as np
@@ -83,7 +69,8 @@ def _bounds(co):
 
 
 def extract_mesh(ob_eval, normal_mode='SHADED', *, guard=None):
-    """Copy only the arrays used by the GPU. Keep the edit-mode conversion for live edits."""
+    """MeshData of one evaluated object, or None without triangles. Edit meshes are converted
+    so that live edits show."""
     convert = ob_eval.type != 'MESH' or ob_eval.data.is_editmode
     me = ob_eval.to_mesh() if convert else ob_eval.data
     try:
@@ -206,11 +193,8 @@ def deviation_warnings(objects):
 
 
 def collect(depsgraph, view_layer, space, *, normal_mode='SHADED', id_mode='OBJECT'):
-    """Returns (items, meshes, warnings, stats).
-
-    items: list[DrawItem] sorted deterministically; meshes: mesh_key -> MeshData.
-    Raises resources.ResourceError if the geometry does not fit into memory.
-    """
+    """(items in a fixed order, {mesh_key: MeshData}, warnings, stats). Raises
+    resources.ResourceError when the geometry does not fit into memory."""
     if normal_mode not in NORMAL_MODES:
         raise ValueError(f'normal_mode must be one of {NORMAL_MODES}')
     if id_mode not in ID_MODES:
@@ -223,9 +207,8 @@ def collect(depsgraph, view_layer, space, *, normal_mode='SHADED', id_mode='OBJE
     sources = {}
     guard = resources.GeometryGuard()
     n_inst = triangles = 0
-    # This loop runs once per instance, and every attribute of `inst` and `ob` is a call into Blender:
-    # read each only once. Nothing can be cached by `ob`: Blender reuses a few temporary objects for all
-    # geometry instances.
+    # Runs once per instance, and every attribute read calls into Blender: read each only once.
+    # Nothing is cached by `ob`: Blender reuses a few temporary objects for all geometry instances.
     for inst in depsgraph.object_instances:
         if not inst.show_self:
             continue

@@ -1,12 +1,9 @@
 # SPDX-FileCopyrightText: 2026 marc2825
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Benchmark + render-pass comparison, run inside a sandboxed GUI Blender by tools/benchmark.py.
+"""Benchmark and render-pass comparison inside a sandboxed GUI Blender (started by tools/benchmark.py).
 
-Builds procedural scenes (no third-party assets), times ViewPrism captures, renders the standard
-Z / Normal / Object Index passes with EEVEE and Cycles from the same camera and compares values.
-The scene changes made here (camera, passes, pass_index) exist only in this factory-startup
-process and are never saved.
-"""
+Times captures of procedural scenes and compares them with EEVEE and Cycles passes from the same
+camera. Nothing is saved."""
 import argparse
 import json
 import math
